@@ -1,6 +1,16 @@
 # P24 measurement record · 19 December 2026
 
-Two GB10 hosts, TP=2, two slots of 262,144 tokens, FP8 KV, 12,288-token prefill chunks and Mia's 3.0 bpw main checkpoint with the separate local MTP pack. Reasoning was disabled for the HTTP measurements. These are historical results from the deployed binaries. The public launcher binds HTTP to loopback and uses a full model directory on each host.
+The HTTP concurrency tests used two GB10 hosts, TP=2, two slots of 262,144 tokens, FP8 KV, 12,288-token prefill chunks and [MiaAI Lab’s EXL3 3.0 bpw quantization](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw) with the separate local MTP pack. Reasoning was disabled for the HTTP measurements. These are historical results from the deployed binaries. The public launcher binds HTTP to loopback and uses a full model directory on each host.
+
+## Single-slot prefill and decode
+
+[Version history](CHANGELOG.md) · [Input timings](results/prefill.csv) · [Decode timings](results/decode.csv) · [Checkpoint quality](results/quality/checkpoints.json)
+
+The version comparison predates the two-slot scheduler. The same 11 long prompts ran sequentially, with 117,379 computed tokens and zero prefix hits per version. Prompt identities and token counts matched across the archived inputs. Throughput divides the total computed tokens by the sum of server prefill seconds. The first call is included. Warm rows reuse the loaded engine but still compute every prompt token. TTFT uses the one 20,175-token prompt. The data covers 24 configurations and reruns. This is a fixed local workload, independent of SparkDash.
+
+For decode, P23 and P24 ran the same 23 exercises after a fresh start, then generated two 128-token responses per case at temperature zero. The first token was already delivered by prefill. The reported rate is 254 divided by the combined decode seconds of the two runs. Responses match on both runs of the four short cases. Neither longer case has matching responses between versions, and both vary between repeats. Decode rate is sensitive to draft acceptance.
+
+Run `python3 -B tools/progress.py` to print the historical tables and verify the figure. The CSV files contain timings, counters and comparison flags. They omit the prompt and response text.
 
 ## Four tasks at three concurrency levels
 

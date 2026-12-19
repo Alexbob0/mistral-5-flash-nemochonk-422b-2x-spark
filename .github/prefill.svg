@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="362" viewBox="0 0 1200 362" role="img" aria-labelledby="title desc">
+<title id="title">Mistral 5 Flash prefill throughput on two GB10 GPUs</title>
+<desc id="desc">Selected versions from 783 to 1,655 tokens per second. MiaAI Lab EXL3 starts at P23.</desc>
+<rect width="1200" height="362" rx="18" fill="#101925"/>
+<rect x="938" y="12" width="250" height="338" rx="12" fill="#2c2827"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="32" y="46" text-anchor="start" font-size="28" font-weight="700" fill="#f5f8fc">Prefill · tokens/s</text>
+<text x="32" y="78" text-anchor="start" font-size="18" font-weight="400" fill="#bbc8d8">11 prompts  /  117,379 input tokens  /  no prefix hits</text>
+<text x="914" y="46" text-anchor="end" font-size="21" font-weight="700" fill="#83dece">Earlier local quant</text>
+<text x="1063" y="46" text-anchor="middle" font-size="22" font-weight="700" fill="#ffbd72">MiaAI Lab</text>
+<text x="1063" y="77" text-anchor="middle" font-size="18" font-weight="400" fill="#fbdabc">EXL3 · 3.0 bpw</text>
+<path d="M32 138H1168" stroke="#92a5ba" stroke-opacity="0.18"/>
+<path d="M32 193H1168" stroke="#92a5ba" stroke-opacity="0.18"/>
+<path d="M32 248H1168" stroke="#92a5ba" stroke-opacity="0.18"/>
+<path d="M32 303H1168" stroke="#92a5ba" stroke-opacity="0.18"/>
+<path d="M46 303 V221.9 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="81" y="204.9" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">783</text>
+<text x="81" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P5.2</text>
+<path d="M158 303 V195.8 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="193" y="178.8" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,020</text>
+<text x="193" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P6 V3</text>
+<path d="M270 303 V185.8 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="305" y="168.8" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,111</text>
+<text x="305" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P8</text>
+<path d="M382 303 V152.8 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="417" y="135.8" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,411</text>
+<text x="417" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P9</text>
+<path d="M494 303 V142.8 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="529" y="125.8" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,502</text>
+<text x="529" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P12</text>
+<path d="M606 303 V137.8 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="641" y="120.8" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,547</text>
+<text x="641" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P14 L</text>
+<path d="M718 303 V128.9 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="753" y="111.9" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,629</text>
+<text x="753" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P18 S</text>
+<path d="M830 303 V126.0 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#6bd5c3"/>
+<text x="865" y="109.0" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,655</text>
+<text x="865" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#6bd5c3">P20</text>
+<path d="M971 303 V128.4 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#ffb664"/>
+<text x="1006" y="111.4" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,633</text>
+<text x="1006" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#ffb664">P23</text>
+<path d="M1084 303 V125.9 q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="#ffb664"/>
+<text x="1119" y="108.9" text-anchor="middle" font-size="22" font-weight="700" fill="#f5f8fc">1,655</text>
+<text x="1119" y="332" text-anchor="middle" font-size="19" font-weight="700" fill="#ffb664">P24</text>
+</g>
+</svg>

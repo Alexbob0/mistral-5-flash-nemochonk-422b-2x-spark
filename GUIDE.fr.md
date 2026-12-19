@@ -1,22 +1,43 @@
 # Mistral 5 Flash sur deux GB10
 
-Le moteur P24 utilise le quant [NemoChonk 422B A24B EXL3 3,0 bpw de Mia](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw). Les deux GPU travaillent sur chaque requête. Deux conversations peuvent rester en mémoire, avec 262 144 tokens chacune, génération comprise.
+**Quantification EXL3 3,0 bpw réalisée par [MiaAI Lab](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw).** Le moteur P24 lit directement les 36 fichiers de poids publiés par MiaAI Lab. Les optimisations de ce dépôt portent sur TensorFold, les noyaux CUDA, la répartition des calculs et la réutilisation des préfixes.
 
-Pour partager le travail avec Mia, commencer par [les questions de revue](REVIEW.md) et [les mesures](RESULTS.md). Le dépôt contient les sources Zig et CUDA, les différences de code, les essais de cache et les mesures de divergence par position. Aucun poids ni historique d’agent n’est inclus.
+![Débit de préremplissage par version. Le quant de MiaAI Lab apparaît en orange à partir de P23.](.github/prefill.svg)
+
+## Progression du débit
+
+Sur les 11 mêmes requêtes, soit 117 379 tokens sans cache, le temps de préremplissage est passé de **149,98 à 70,92 secondes**. Les premiers gains ont été obtenus sur l’ancien quant local. P23 et P24 utilisent le quant de MiaAI Lab.
+
+| Étape | Changement | Entrée en tok/s |
+|---|---|---:|
+| P5.2 | Mesure initiale | 783 |
+| P6 V3 | Rééquilibrage des experts sur les deux GPU | 1 020 |
+| P8 | Lecture commune des clés et valeurs | 1 111 |
+| P9 | Regroupement des calculs des experts, +27,0 % sur P8 | 1 411 |
+| P12 | Fusion des écritures et partage du travail de l’indexeur | 1 502 |
+| P18 S | Quatre têtes d’attention par warp | 1 629 |
+| P20 | Accumulation des contributions des experts dans un ordre fixe | 1 655 |
+| P23 · MiaAI Lab | Prise en charge des projections EXL3 K5 | 1 633 |
+| P24 · MiaAI Lab | Réorganisation des multiplications sur Tensor Cores pour le décodage | 1 655 |
+
+À poids Mia identiques, le décodage de P24 gagne **2,75 % en français et 2,82 % en anglais et en Python** sur P23. Les huit sorties des quatre tests courts concordent. Les deux tests longs ont donné des textes différents. Le [journal des optimisations](CHANGELOG.md) distingue les mesures du moteur complet des mesures de noyaux isolés.
+
+Les deux GPU travaillent sur chaque requête. Deux conversations peuvent rester en mémoire, avec 262 144 tokens chacune, génération comprise. Voir [les pistes de revue](REVIEW.md) et [les mesures de concurrence et de qualité](RESULTS.md).
 
 ## Relire les résultats sans matériel NVIDIA
 
 ```bash
 git clone https://github.com/Alexbob0/mistral-5-flash-nemochonk-422b-2x-spark.git
 cd mistral-5-flash-nemochonk-422b-2x-spark
+python3 -B tools/progress.py
 python3 -B tools/replay.py
 ```
 
-Le script recalcule les mesures C1, C2 et C4, le rejeu C4 sans cache et les moyennes de KL et d’accord top-1 et top-5. Les quatre clients C4 partagent les deux créneaux du moteur.
+Les deux scripts recalculent les mesures C1, C2 et C4, le rejeu C4 sans cache et les moyennes de KL et d’accord top-1 et top-5. Les quatre clients C4 partagent les deux créneaux du moteur.
 
 ## Installer le moteur
 
-Les [instructions détaillées](README.md) donnent les prérequis, le transfert des exécutables et les commandes de démarrage. Il faut deux machines GB10 disponibles, reliées en RoCE, avec les bibliothèques CUDA, NCCL et ibverbs. Réserver au moins 160 Gio par nœud pour le modèle, en plus de la place nécessaire pour le téléchargement et la compilation.
+Les [instructions détaillées](docs/INSTALL.md) donnent les prérequis, le transfert des exécutables et les commandes de démarrage. Il faut deux machines GB10 disponibles, reliées en RoCE, avec les bibliothèques CUDA, NCCL et ibverbs. Réserver au moins 160 Gio par nœud pour le modèle, en plus de la place nécessaire pour le téléchargement et la compilation.
 
 1. Installer Zig 0.17.0, GCC, les en-têtes Linux et CUDA 13 sur la machine de compilation. Exécuter `bash dual24/rebuild.sh`.
 2. Cloner le dépôt sur l’autre machine. Copier les exécutables et le même fichier `AllOpt.cubin` sur les deux nœuds. Les rangs comparent leurs empreintes au démarrage.
