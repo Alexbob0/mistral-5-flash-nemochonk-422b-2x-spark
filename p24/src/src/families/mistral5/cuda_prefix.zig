@@ -1,0 +1,374 @@
+//! Per-slot prefix KV/GDP state cache for zero-recompute multi-turn and shared-prompt prefill.
+const std = @import("std");
+const cuda_api = @import("cuda_api.zig");
+const types = @import("cuda_types.zig");
+const Allocator = std.mem.Allocator;
+const CUdeviceptr = cuda_api.CUdeviceptr;
+
+// Limit the total allocation across slots, including the rolling tail points.
+pub fn extraStates(enabled: bool, size: usize, ns: usize, seq: usize, stride: usize) usize {
+    if (!enabled or seq == 0 or stride == 0 or ns == 0 or size == 0) return 0;
+    const budget = (1280 * 1024 * 1024) / (size * ns);
+    return @min(budget, (seq - 1) / stride + 1);
+}
+
+// Leave the final control pair in one scheduler slice, even across a grid line.
+// The device still splits every slice into launches of at most stride rows.
+pub fn pieceEnd(len: usize, start: usize, stride: usize) usize {
+    const end = start + (stride - start % stride);
+    return if (len <= end + 1) len else end;
+}
+
+pub const SlotPrefix = struct {
+    last_used: u64 = 0,
+    // Live token sequence currently reflected in slot's GDP + MQA + MTP caches.
+    live_tokens: std.ArrayList(u32) = .empty,
+    // Prompt-end checkpoint (saved right after prefill when prompt >= 64 tokens).
+    snap_tokens: std.ArrayList(u32) = .empty,
+    snap: Checkpoint = .{},
+    snap_valid: bool = false,
+    // Grid checkpoints and one rolling checkpoint before the no-thinking suffix.
+    points: []Checkpoint = &.{},
+
+    pub fn saved(self: *const SlotPrefix, pos: usize) ?Checkpoint {
+        if (!self.snap_valid or pos == 0 or pos > self.snap_tokens.items.len) return null;
+        if (pos == self.snap_tokens.items.len) return self.snap;
+        for (self.points) |cp| if (cp.pos == pos) return cp;
+        return null;
+    }
+
+    pub fn discardAfter(self: *SlotPrefix, pos: usize) void {
+        for (self.points) |*cp| if (cp.pos > pos) {
+            cp.pos = 0;
+        };
+    }
+
+    pub fn pointFor(self: *SlotPrefix, pos: usize, stride: usize, tail: usize) ?*Checkpoint {
+        if (self.points.len == 0 or pos == 0) return null;
+        if (pos % stride == 0 and pos / stride < self.points.len)
+            return &self.points[pos / stride - 1];
+        if (pos == tail) return &self.points[self.points.len - 1];
+        return null;
+    }
+};
+
+pub const Checkpoint = struct {
+    pos: usize = 0,
+    base: CUdeviceptr = 0,
+};
+
+// Do not change the token stream. Only split the last batch so a recurrent state
+// is available before the two control tokens which disappear on a tool return.
+pub fn beforeThinkEnd(tokens: []const u32) usize {
+    const S = @import("chat.zig").Special;
+    if (tokens.len > 2 and tokens[tokens.len - 2] == S.think and tokens[tokens.len - 1] == S.think_end)
+        return tokens.len - 2;
+    return 0;
+}
+
+pub fn nextCount(off: usize, end: usize, chunk: usize, tail: usize, grid: bool) usize {
+    const limit = if (off < tail) tail else end;
+    const capacity = if (grid) chunk - off % chunk else chunk;
+    return @min(limit - off, capacity);
+}
+
+fn commonPrefix(a: []const u32, b: []const u32) usize {
+    const n = @min(a.len, b.len);
+    for (a[0..n], b[0..n], 0..) |x, y, i| if (x != y) return i;
+    return n;
+}
+
+pub const MatchKind = enum { none, live, snap };
+
+pub const PrefixMatch = struct {
+    slot: usize = 0,
+    kind: MatchKind = .none,
+    matched: usize = 0,
+    common: usize = 0,
+};
+
+pub const PrefixCache = struct {
+    exact_prompt: bool = false,
+    slots: []SlotPrefix = &.{},
+    n_gdp: usize = 0,
+    s_bytes: usize = 0,
+    q_bytes: usize = 0,
+    k_bytes: usize = 0,
+    v_bytes: usize = 0,
+    dim_bytes: usize = 0,
+
+    pub fn init(eng: anytype) !PrefixCache {
+        const cfg = &eng.cfg;
+        const tp = eng.tp;
+        const ns: usize = eng.num_slots;
+        const n_gdp = eng.gdp_pools.len;
+        const loc_gdp_qk: usize = tp.localGdpQkHeads(cfg);
+        const loc_gdp_v: usize = tp.localGdpVHeads(cfg);
+        const q_dim: usize = loc_gdp_qk * cfg.gdp.qk_head_dim;
+        const k_dim: usize = q_dim * cfg.gdp.num_householder;
+        const v_dim: usize = loc_gdp_v * cfg.gdp.v_head_dim * cfg.gdp.num_householder;
+        const s_bytes: usize = loc_gdp_qk * cfg.gdp.qk_head_dim * cfg.gdp.v_head_dim * 4;
+        const q_bytes: usize = q_dim * 3 * 2;
+        const k_bytes: usize = k_dim * 3 * 2;
+        const v_bytes: usize = v_dim * 3 * 2;
+        const dim_bytes: usize = cfg.dim * 2;
+
+        // The non-indexed MTP path only warms a sliding tail. Earlier KV is
+        // incomplete there. During prefill only completed prompts are published.
+        const enabled = !eng.mtp_enabled or eng.mtp_dsa_indexer_enabled;
+        const size = n_gdp * (s_bytes + q_bytes + k_bytes + v_bytes) + dim_bytes;
+        const count = extraStates(enabled, size, ns, eng.max_seq, eng.prefill_chunk);
+        const slots = try eng.a.alloc(SlotPrefix, ns);
+        @memset(slots, .{});
+        errdefer {
+            for (slots) |*sp| if (sp.points.len != 0) eng.a.free(sp.points);
+            eng.a.free(slots);
+        }
+        for (slots) |*sp| {
+            const base = try eng.trackAlloc(size * (count + 1));
+            sp.snap.base = base;
+            if (count != 0) {
+                sp.points = try eng.a.alloc(Checkpoint, count);
+                for (sp.points, 1..) |*cp, i| cp.* = .{ .base = base + size * i };
+            }
+        }
+        std.debug.print("[Prefix] extra_states_per_slot={d} extra_bytes={d} stride={d}\n", .{ count, size * count * ns, eng.prefill_chunk });
+        return .{
+            .slots = slots,
+            .n_gdp = n_gdp,
+            .s_bytes = s_bytes,
+            .q_bytes = q_bytes,
+            .k_bytes = k_bytes,
+            .v_bytes = v_bytes,
+            .dim_bytes = dim_bytes,
+        };
+    }
+
+    pub fn deinit(self: *PrefixCache, a: Allocator) void {
+        for (self.slots) |*sp| {
+            sp.live_tokens.deinit(a);
+            sp.snap_tokens.deinit(a);
+            if (sp.points.len != 0) a.free(sp.points);
+        }
+        if (self.slots.len > 0) a.free(self.slots);
+        self.slots = &.{};
+    }
+
+    /// Only published checkpoints can restore the recurrent state. A matching
+    /// KV prefix on its own is insufficient. Full replay needs the final hidden state.
+    pub fn findBestIdle(self: *const PrefixCache, idle_mask: []const bool, prompt: []const u32) ?PrefixMatch {
+        if (prompt.len == 0) return null;
+        var best: ?PrefixMatch = null;
+        var best_empty: ?usize = null;
+        for (self.slots, 0..) |*sp, sl| {
+            if (!idle_mask[sl]) continue;
+            const live = sp.live_tokens.items;
+            const cached = sp.snap_tokens.items;
+            const common_live = commonPrefix(live, prompt);
+            const common_snap = if (sp.snap_valid) commonPrefix(cached, prompt) else 0;
+            var m = PrefixMatch{ .slot = sl, .common = @max(common_live, common_snap) };
+            if (live.len > 0 and live.len < prompt.len and common_live == live.len) {
+                m.kind = .live;
+                m.matched = live.len;
+            }
+            if (common_snap > 0) {
+                if (common_snap == cached.len and (cached.len < prompt.len or self.exact_prompt) and cached.len > m.matched) {
+                    m.kind = .snap;
+                    m.matched = cached.len;
+                }
+                for (sp.points) |cp| {
+                    if (cp.pos > m.matched and cp.pos <= common_snap and cp.pos < prompt.len) {
+                        m.kind = .snap;
+                        m.matched = cp.pos;
+                    }
+                }
+            }
+            if (best == null or m.matched > best.?.matched or
+                (m.matched == best.?.matched and (m.common > best.?.common or
+                (m.common == best.?.common and sp.last_used < self.slots[best.?.slot].last_used)))) best = m;
+            if (best_empty == null and live.len == 0 and !sp.snap_valid) best_empty = sl;
+        }
+        if (best) |b| {
+            // Do not evict a longer history for a separate branch sharing
+            // only its initial instructions. Keep real continuations in place.
+            if (best_empty) |es| {
+                const sp = &self.slots[b.slot];
+                const previous = sp.snap_tokens.items;
+                if (b.kind == .none or (b.kind == .snap and b.matched < previous.len and
+                    b.matched != beforeThinkEnd(previous))) return .{ .slot = es };
+            }
+        }
+        return best;
+    }
+
+    // One contiguous allocation per slot. Each point stores all GDP and conv
+    // state, plus the hidden vector needed by MTP at the first new position.
+    fn transfer(self: *PrefixCache, eng: anytype, slot: usize, cp: Checkpoint, comptime restore: bool) !CUdeviceptr {
+        var ptr = cp.base;
+        for (eng.gdp_pools) |gp| {
+            inline for (.{ gp.s_pool, gp.q_conv_pool, gp.k_conv_pool, gp.v_conv_pool }, .{ self.s_bytes, self.q_bytes, self.k_bytes, self.v_bytes }) |pool, size| {
+                const addr = pool + slot * size;
+                if (restore) {
+                    try eng.cuda.dtodAsync(addr, ptr, size, eng.stream);
+                } else {
+                    try eng.cuda.dtodAsync(ptr, addr, size, eng.stream);
+                }
+                ptr += size;
+            }
+        }
+        return ptr;
+    }
+
+    pub fn savePoint(self: *PrefixCache, eng: anytype, slot: usize, cp: *Checkpoint, pos: usize, last_h: CUdeviceptr) !void {
+        const h = try self.transfer(eng, slot, cp.*, false);
+        try eng.cuda.dtodAsync(h, last_h, self.dim_bytes, eng.stream);
+        cp.pos = pos;
+    }
+
+    pub fn savePromptSnap(self: *PrefixCache, eng: anytype, slot: usize, prompt: []const u32, last_h: CUdeviceptr) !void {
+        const sp = &self.slots[slot];
+        sp.snap_valid = false;
+        if (prompt.len < 64 and !self.exact_prompt) return;
+        try self.savePoint(eng, slot, &sp.snap, prompt.len, last_h);
+        sp.snap_tokens.clearRetainingCapacity();
+        try sp.snap_tokens.appendSlice(eng.a, prompt);
+        // Published only after KV warmup, sampling and the health check.
+    }
+
+    pub fn restorePromptSnap(self: *PrefixCache, eng: anytype, slot: usize, pos: usize) !CUdeviceptr {
+        const sp = &self.slots[slot];
+        const cp = sp.saved(pos) orelse return error.BadPrefix;
+        return self.transfer(eng, slot, cp, true);
+    }
+
+    pub fn setLivePrompt(self: *PrefixCache, a: Allocator, slot: usize, prompt: []const u32) !void {
+        const sp = &self.slots[slot];
+        sp.live_tokens.clearRetainingCapacity();
+        try sp.live_tokens.appendSlice(a, prompt);
+    }
+
+    pub fn appendLiveToken(self: *PrefixCache, a: Allocator, slot: usize, tok: u32) void {
+        if (self.slots[slot].live_tokens.items.len == 0) return;
+        self.slots[slot].live_tokens.append(a, tok) catch self.slots[slot].live_tokens.clearRetainingCapacity();
+    }
+
+    pub fn invalidateSlot(self: *PrefixCache, slot: usize) void {
+        self.slots[slot].live_tokens.clearRetainingCapacity();
+        self.slots[slot].snap_valid = false;
+        self.slots[slot].discardAfter(0);
+        self.slots[slot].snap_tokens.clearRetainingCapacity();
+    }
+};
+
+/// Rank 1 keeps unfinished prompts separate from published slot snapshots.
+pub const PromptReceiver = struct {
+    tokens: std.ArrayList(u32) = .empty,
+
+    pub fn prepare(self: *PromptReceiver, a: Allocator, slot: *const SlotPrefix, kind: MatchKind, start: usize, count: usize) ![]u32 {
+        if (count == 0 or start > count or (kind == .none) != (start == 0)) return error.BadPrefix;
+        const continuing = kind == .live and self.tokens.items.len != 0;
+        if (continuing) {
+            if (self.tokens.items.len != start) return error.BadPrefix;
+        } else {
+            const cached: []const u32 = switch (kind) {
+                .none => &.{},
+                .live => slot.live_tokens.items,
+                .snap => if (slot.saved(start) != null) slot.snap_tokens.items[0..start] else return error.BadPrefix,
+            };
+            if (cached.len != start) return error.BadPrefix;
+            self.tokens.clearRetainingCapacity();
+            try self.tokens.appendSlice(a, cached);
+        }
+        try self.tokens.resize(a, count);
+        return self.tokens.items[start..];
+    }
+
+    pub fn check(self: *const PromptReceiver, start: usize, tag: u64) !void {
+        if (prefixTag(self.tokens.items, start) != tag) return error.BadPrefix;
+    }
+};
+
+pub fn prefixTag(tokens: []const u32, start: usize) u64 {
+    return std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(tokens[0..start]));
+}
+
+test "TP prompt deltas survive interleaved chunks, exact reuse, cancellation and stale prefixes" {
+    const a = std.testing.allocator;
+    var x: PromptReceiver = .{};
+    var y: PromptReceiver = .{};
+    defer x.tokens.deinit(a);
+    defer y.tokens.deinit(a);
+    var slot: SlotPrefix = .{};
+    defer slot.snap_tokens.deinit(a);
+    defer slot.live_tokens.deinit(a);
+    const prompt = [_]u32{ 1, 2, 3, 4, 5 };
+    @memcpy(try x.prepare(a, &slot, .none, 0, 3), prompt[0..3]);
+    @memcpy(try y.prepare(a, &slot, .none, 0, 2), prompt[3..]);
+    try std.testing.expectError(error.BadPrefix, x.prepare(a, &slot, .live, 2, 5));
+    @memcpy(try x.prepare(a, &slot, .live, 3, 5), prompt[3..]);
+    try x.check(3, prefixTag(&prompt, 3));
+    try std.testing.expectError(error.BadPrefix, x.check(3, prefixTag(&.{ 1, 9, 3 }, 3)));
+    try std.testing.expectEqualSlices(u32, &prompt, x.tokens.items);
+    try std.testing.expectEqualSlices(u32, prompt[3..], y.tokens.items);
+    @memcpy(try y.prepare(a, &slot, .none, 0, 1), prompt[0..1]);
+    try std.testing.expectEqualSlices(u32, prompt[0..1], y.tokens.items);
+    try slot.snap_tokens.appendSlice(a, &prompt);
+    try std.testing.expectError(error.BadPrefix, x.prepare(a, &slot, .snap, 5, 5));
+    slot.snap_valid = true;
+    try std.testing.expectEqual(0, (try x.prepare(a, &slot, .snap, 5, 5)).len);
+    try x.check(5, prefixTag(&prompt, 5));
+    x.tokens.clearRetainingCapacity();
+    try slot.live_tokens.appendSlice(a, prompt[0..4]);
+    @memcpy(try x.prepare(a, &slot, .live, 4, 5), prompt[4..]);
+    try std.testing.expectEqualSlices(u32, &prompt, x.tokens.items);
+}
+
+test "branching histories stay in separate slots while real tool returns keep the original" {
+    const S = @import("chat.zig").Special;
+    const a = std.testing.allocator;
+    var slots: [2]SlotPrefix = @splat(.{});
+    var cache = PrefixCache{ .slots = &slots, .exact_prompt = true };
+    var p = [_]Checkpoint{ .{ .pos = 3 }, .{ .pos = 4 } };
+    slots[0].points = &p;
+    const x = [_]u32{ 1, 2, 3, 10, S.think, S.think_end };
+    const y = [_]u32{ 1, 2, 3, 20, S.think, S.think_end };
+    const idle = &.{ true, true };
+    try slots[0].snap_tokens.appendSlice(a, &x);
+    defer slots[0].snap_tokens.deinit(a);
+    slots[0].snap_valid = true;
+    slots[0].last_used = 2;
+    try std.testing.expectEqual(1, cache.findBestIdle(idle, &y).?.slot);
+    const tool = cache.findBestIdle(idle, &.{ 1, 2, 3, 10, 90 }).?;
+    try std.testing.expectEqual(0, tool.slot);
+    try std.testing.expectEqual(4, tool.matched);
+    try slots[1].snap_tokens.appendSlice(a, &y);
+    defer slots[1].snap_tokens.deinit(a);
+    slots[1].snap_valid = true;
+    slots[1].last_used = 1;
+    var q = p;
+    slots[1].points = &q;
+    try std.testing.expectEqual(0, cache.findBestIdle(idle, &x).?.slot);
+    try std.testing.expectEqual(1, cache.findBestIdle(idle, &y).?.slot);
+    try std.testing.expectEqual(1, cache.findBestIdle(idle, &.{ 1, 2, 3, 30 }).?.slot);
+    try std.testing.expectEqual(1, cache.findBestIdle(&.{ false, true }, &x).?.slot);
+    try std.testing.expect(cache.findBestIdle(&.{ false, false }, &x) == null);
+}
+
+test "partial slices maintain absolute grid and keep final thinking pair together" {
+    try std.testing.expectEqual(22, extraStates(true, 29604864, 2, 262144, 12288));
+    for (3..100) |len| {
+        for (0..len - 2) |initial| {
+            var start = initial;
+            while (start < len) {
+                const end = pieceEnd(len, start, 8);
+                try std.testing.expect(end > start and end <= len);
+                if (end < len) try std.testing.expect(end % 8 == 0 and end <= len - 2);
+                while (start < end) {
+                    const n = nextCount(start, end, 8, if (end == len) len - 2 else 0, true);
+                    try std.testing.expect(n > 0 and n <= 8);
+                    start += n;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+# Only P24 is mounted here. Override the legacy single-slot argument from inside.sh.
+args=("$@")
+args[4]=2
+export TF_M5_INTERLEAVE=1
+exec "$(dirname "$0")/mistral5-server-tp2.dual" "${args[@]}"

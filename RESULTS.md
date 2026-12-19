@@ -1,0 +1,52 @@
+# P24 measurement record · 19 December 2026
+
+Two GB10 hosts, TP=2, two slots of 262,144 tokens, FP8 KV, 12,288-token prefill chunks and Mia's 3.0 bpw main checkpoint with the separate local MTP pack. Reasoning was disabled for the HTTP measurements. These are historical results from the deployed binaries. The public launcher binds HTTP to loopback and uses a full model directory on each host.
+
+## Four tasks at three concurrency levels
+
+Each short trial used French prose, English prose, Python generation and copying code. C1 ran four calls in series, C2 ran two successive pairs and C4 released four clients together. The server still had two compute slots. Three trials per setting rotated the concurrency order. Each row represents 12 replies of 128 tokens. One wave that included unrelated traffic was excluded and repeated.
+
+| Sampling | Clients | Aggregate output tok/s | Median stream tok/s | Median TTFT (s) | p95 TTFT (s) | Drafted / accepted |
+|---|---:|---:|---:|---:|---:|---:|
+| Greedy | 1 | 41.17 | 42.77 | 0.189 | 0.532 | 1,620 / 1,017 |
+| Greedy | 2 | 34.22 | 18.36 | 0.477 | 0.806 | 36 / 27 |
+| Greedy | 4 | 35.16 | 18.00 | 3.943 | 8.074 | 13 / 9 |
+| T=0.7, top_p=0.95 | 1 | 21.62 | 22.55 | 0.189 | 0.537 | 0 / 0 |
+| T=0.7, top_p=0.95 | 2 | 33.69 | 17.91 | 0.323 | 0.766 | 0 / 0 |
+| T=0.7, top_p=0.95 | 4 | 33.77 | 17.43 | 3.933 | 8.166 | 0 / 0 |
+
+All 36 greedy output hashes matched their task's initial C1 reference. The sampled requests sent seed 42, but the original server seeded each request using its request ID. Sampled outputs are not deterministic under this protocol.
+
+Aggregate throughput divides generated tokens by wave wall time including queueing, prefill and generation. Stream rate measures tokens after the first divided by time from first to last content. TTFT includes queueing and ends at the first nonempty SSE content. The nearest-rank p95 equals the maximum for 12 observations. Draft counts combine MTP and n-gram proposals.
+
+## Long requests and prefix reuse
+
+Four synthetic prompts totaled 49,934 tokens and generated 128 tokens per setting. One trial per setting. Computed prefill throughput divides uncached input tokens by the change in the prefill busy-time counter. It excludes time spent queued.
+
+| Clients | Cached input tokens | Computed input tok/s | Four calls (s) | Median TTFT (s) | Worst stream gap (s) |
+|---|---:|---:|---:|---:|---:|
+| 1 | 0 | 1,594.2 | 34.52 | 7.83 | 0.10 |
+| 2 | 0 | 1,595.3 | 35.14 | 15.46 | 0.53 |
+| 4, original | 12,642 | 1,595.0 | 27.35 | 12.46 | 7.49 |
+| 4, cold replay | 0 | 1,601.5 | 35.00 | 24.15 | 7.46 |
+
+The original C4 trial benefited from cache reuse. Two reset calls preceded the cold replay. A CPU build started around two seconds before the end of that replay. In a separate live cache test two 12,434-token histories were fully reused. Each of two tool returns required 20 newly computed tokens. Two edits restored the first 12,288 tokens. The 91K probe uses actual tokenization and simulated device copies.
+
+## Teacher-forced divergence
+
+The quality run used P24 before enabling the second slot, with 204 synthetic conversations and 6,536 scored answer positions. The reference is a local MXFP4 replay that shares some engine kernels. The alternative implementation uses an [adapted ExLlamaV3](https://github.com/turboderp-org/exllamav3/tree/7c6c5b1f0abbce20ef7ef2c33148d8914f3fdbaa) and the same Mia weights. Full-vocabulary log-softmax was calculated in FP64 on the captured logits. KL is in nats, averaged by token in the indicated direction. Top-5 measures whether the first model's top choice appears in the second model's top five.
+
+| Direction | Mean KL | Top-1 agreement | Top-5 inclusion |
+|---|---:|---:|---:|
+| MXFP4 → adapted ExLlamaV3 | 0.014678 | 95.88% | 99.985% |
+| MXFP4 → P24 | 0.014779 | 96.50% | 99.985% |
+| Adapted ExLlamaV3 → P24 | 0.003613 | 97.90% | 100% |
+| P23 → P24 | 0.000128 | 99.92% | 100% |
+
+ExLlamaV3 and P24 disagree on 137 top choices. The difference in mean KL against MXFP4 was +0.000101, with a paired conversation bootstrap interval of −0.000484 to +0.000673. This sample does not establish equivalence. Just 93 positions come from the two long examples. The first answer token contributes about 35% of the MXFP4 → P24 KL sum. Mia's evaluation used a different corpus and protocol.
+
+## Inspect the evidence
+
+Run `python3 -B tools/replay.py` from the repository root. It regenerates the [summary](results/summary.json) from [49 waves, 84 measured calls](results/raw.jsonl) and the [cold C4 control](results/cold4.jsonl). It independently checks the means in [quality/](results/quality/) from per-position CSV data. This verifies aggregation. Computing new logits requires the original reference models and evaluation inputs, which are outside this repository.
+
+The public source was rebuilt using Zig 0.17.0 and CUDA 13.0.88. The three CPU suites passed 32, 25 and 3 tests, with shared tests across suites. The Tekken probe passed six tests. Both builds matched all 147 executable CUDA sections of the deployed cubin. The rebuilt Zig executable differs from production, including the HTTP binding change. We checked both generated manifests against the original tensor names and filenames. Offline geometry validation used local shards and sparse fixtures containing the remote shards' actual headers and expert mul1 words. This check does not exercise GPU inference.

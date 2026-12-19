@@ -1,0 +1,131 @@
+--- mia23/alias/server.before	2026-12-19 14:51:03.302795389 +0100
++++ p24/src/src/families/mistral5/server.zig	2026-12-19 14:51:03.319506058 +0100
+@@ -22,6 +22,17 @@
+     return "NemoChonk-Flash-422B-A24B-Preview";
+ }
+ 
++const model_alias = "dgx-spark";
++const model_entry = "{{\"id\":\"{s}\",\"object\":\"model\",\"owned_by\":\"tensorfold\",\"arch\":\"mistral5\",\"context_length\":{d},\"max_model_len\":{d}}}";
++
++fn responseModelId(canonical: []const u8, requested: ?std.json.Value) []const u8 {
++    if (requested) |v| {
++        if (v == .string and std.mem.eql(u8, v.string, model_alias)) return model_alias;
++    }
++    // Preserve the canonical response for clients that omit the ID or use legacy names.
++    return canonical;
++}
++
+ const c = std.c;
+ const posix = std.posix;
+ 
+@@ -342,8 +353,8 @@
+         const free_toks: u64 = if (pool_toks > st.used_kv_tokens) pool_toks - st.used_kv_tokens else 0;
+         const resp = try std.fmt.allocPrint(
+             a,
+-            "{{\"status\":\"ok\",\"model\":\"{s}\",\"model_ids\":[\"{s}\"],\"max_batch_size\":{d},\"warming\":false,\"backend\":\"cuda\",\"device\":\"NVIDIA GB10\",\"context_length\":{d},\"max_model_len\":{d},\"lanes\":{d},\"requests_running\":{d},\"requests_waiting\":{d},\"streams\":{{\"decoding\":{d},\"prefilling\":{d},\"paused\":0}},\"pool_tokens\":{d},\"pool_free_tokens\":{d},\"live\":{{\"connections\":{d},\"waiting\":{d},\"decode_tokens_per_second\":{d:.1},\"prefill_tokens_per_second\":{d:.1}}}}}",
+-            .{ model_id, model_id, shared.eng.num_slots, shared.eng.max_seq, shared.eng.max_seq, shared.eng.num_slots, st.running, st.waiting, st.decoding, st.prefilling, pool_toks, free_toks, st.running, st.waiting, st.live_decode_tps, st.live_prefill_tps },
++            "{{\"status\":\"ok\",\"model\":\"{s}\",\"model_ids\":[\"{s}\",\"{s}\"],\"max_batch_size\":{d},\"warming\":false,\"backend\":\"cuda\",\"device\":\"NVIDIA GB10\",\"context_length\":{d},\"max_model_len\":{d},\"lanes\":{d},\"requests_running\":{d},\"requests_waiting\":{d},\"streams\":{{\"decoding\":{d},\"prefilling\":{d},\"paused\":0}},\"pool_tokens\":{d},\"pool_free_tokens\":{d},\"live\":{{\"connections\":{d},\"waiting\":{d},\"decode_tokens_per_second\":{d:.1},\"prefill_tokens_per_second\":{d:.1}}}}}",
++            .{ model_id, model_id, model_alias, shared.eng.num_slots, shared.eng.max_seq, shared.eng.max_seq, shared.eng.num_slots, st.running, st.waiting, st.decoding, st.prefilling, pool_toks, free_toks, st.running, st.waiting, st.live_decode_tps, st.live_prefill_tps },
+         );
+         defer a.free(resp);
+         return sendJson(a, fd, "200 OK", resp);
+@@ -428,14 +439,24 @@
+         return sendText(a, fd, "200 OK", body_txt);
+     }
+     if (std.mem.eql(u8, method, "GET") and std.mem.eql(u8, path, "/v1/models")) {
++        const ctx = shared.eng.max_seq;
+         const resp = try std.fmt.allocPrint(
+             a,
+-            "{{\"object\":\"list\",\"data\":[{{\"id\":\"{s}\",\"object\":\"model\",\"owned_by\":\"tensorfold\",\"arch\":\"mistral5\",\"context_length\":{d},\"max_model_len\":{d}}}]}}",
+-            .{ model_id, shared.eng.max_seq, shared.eng.max_seq },
++            "{{\"object\":\"list\",\"data\":[" ++ model_entry ++ "," ++ model_entry ++ "]}}",
++            .{ model_id, ctx, ctx, model_alias, ctx, ctx },
+         );
+         defer a.free(resp);
+         return sendJson(a, fd, "200 OK", resp);
+     }
++    const model_prefix = "/v1/models/";
++    if (std.mem.eql(u8, method, "GET") and std.mem.startsWith(u8, path, model_prefix)) {
++        const id = path[model_prefix.len..];
++        if (!std.mem.eql(u8, id, model_id) and !std.mem.eql(u8, id, model_alias))
++            return sendJson(a, fd, "404 Not Found", "{\"error\":\"model not found\"}");
++        const resp = try std.fmt.allocPrint(a, model_entry, .{ id, shared.eng.max_seq, shared.eng.max_seq });
++        defer a.free(resp);
++        return sendJson(a, fd, "200 OK", resp);
++    }
+     if (std.mem.eql(u8, method, "POST") and std.mem.eql(u8, path, "/tokenize")) {
+         return handleTokenize(a, fd, shared.tk, body);
+     }
+@@ -516,7 +537,6 @@
+     const io = shared.io;
+     const eng = shared.eng;
+     const tk = shared.tk;
+-    const model_id = servedModelIdFor(eng);
+     const parsed = std.json.parseFromSlice(std.json.Value, a, body, .{}) catch {
+         return sendJson(a, fd, "400 Bad Request", "{\"error\":\"invalid json\"}");
+     };
+@@ -524,6 +544,7 @@
+     if (parsed.value != .object) return sendJson(a, fd, "400 Bad Request", "{\"error\":\"expected object\"}");
+     const o = parsed.value.object;
+ 
++    const model_id = responseModelId(servedModelIdFor(eng), o.get("model"));
+     const max_tokens = getJsonU32(o, "max_tokens", getJsonU32(o, "max_completion_tokens", 1024));
+     const temperature = getJsonF32(o, "temperature", 0.0);
+     const top_p = getJsonF32(o, "top_p", 0.95);
+@@ -730,3 +751,11 @@
+ test "chat completion HTTP response with tools, both transports" {
+     try @import("tool_calls_test.zig").checkHttp(handleCompletions);
+ }
++
++test "alias, default and legacy model identifiers" {
++    const name = servedModelId(5632);
++    try std.testing.expectEqualStrings(model_alias, responseModelId(name, .{ .string = "dgx-spark" }));
++    try std.testing.expectEqualStrings(name, responseModelId(name, null));
++    try std.testing.expectEqualStrings(name, responseModelId(name, .{ .string = "mistral-5-flash" }));
++    try std.testing.expectEqualStrings(name, responseModelId(name, .{ .string = name }));
++}
+--- mia23/alias/tests.before	2026-12-19 14:51:03.303774796 +0100
++++ p24/src/src/families/mistral5/tool_calls_test.zig	2026-12-19 14:51:37.877373240 +0100
+@@ -212,19 +212,19 @@
+     };
+     var rng = std.Random.DefaultPrng.init(1);
+     for ([_]bool{ false, true }) |stream| {
+-        var pipe: [2]std.c.fd_t = undefined;
+-        try testing.expect(std.c.pipe(&pipe) == 0);
+-        defer _ = std.c.close(pipe[0]);
+-        const body = try std.fmt.allocPrint(testing.allocator, "{{\"stream\":{}, {s}", .{ stream, fixture[1..] });
++        var fds: [2]std.c.fd_t = undefined;
++        try testing.expect(std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &fds) == 0);
++        defer _ = std.c.close(fds[0]);
++        const body = try std.fmt.allocPrint(testing.allocator, "{{\"model\":\"dgx-spark\",\"stream\":{}, {s}", .{ stream, fixture[1..] });
+         defer testing.allocator.free(body);
+         {
+-            defer _ = std.c.close(pipe[1]);
+-            try handler(&shared, pipe[1], &rng, 1, body, true);
++            defer _ = std.c.close(fds[1]);
++            try handler(&shared, fds[1], &rng, 1, body, true);
+         }
+         var buffer: [4096]u8 = undefined;
+         var n: usize = 0;
+         while (n < buffer.len) {
+-            const count = std.c.read(pipe[0], buffer[n..].ptr, buffer.len - n);
++            const count = std.c.read(fds[0], buffer[n..].ptr, buffer.len - n);
+             try testing.expect(count >= 0);
+             if (count == 0) break;
+             n += @intCast(count);
+@@ -237,6 +237,7 @@
+         defer arena.deinit();
+         const a = arena.allocator();
+         const result = try std.json.parseFromSliceLeaky(Value, a, if (stream) frames.next().?["data: ".len..] else payload, .{});
++        try testing.expectEqualStrings("dgx-spark", result.object.get("model").?.string);
+         const choice = result.object.get("choices").?.array.items[0].object;
+         const message = choice.get(if (stream) "delta" else "message").?.object;
+         if (!stream) try testing.expect(message.get("content").? == .null);
+@@ -244,6 +245,7 @@
+         try testing.expectEqualStrings("execute", f.get("name").?.string);
+         try testing.expectEqualStrings("{\"command\":\"echo\"}", f.get("arguments").?.string);
+         const last = if (stream) try std.json.parseFromSliceLeaky(Value, a, frames.next().?["data: ".len..], .{}) else result;
++        try testing.expectEqualStrings("dgx-spark", last.object.get("model").?.string);
+         try testing.expectEqualStrings("tool_calls", last.object.get("choices").?.array.items[0].object.get("finish_reason").?.string);
+         if (stream) try testing.expectEqualStrings("data: [DONE]", frames.next().?);
+     }

@@ -1,0 +1,340 @@
+diff -ruN p24/src/src/families/mistral5/cuda_engine.zig cache24/src/src/families/mistral5/cuda_engine.zig
+--- p24/src/src/families/mistral5/cuda_engine.zig	2026-12-19 13:43:49.513517051 +0100
++++ cache24/src/src/families/mistral5/cuda_engine.zig	2026-12-19 15:36:00.954732956 +0100
+@@ -557,10 +557,10 @@
+             .cublas_ready = if (self.cublas != null) 1 else 0,
+             .dequant_ready = if (self.cublas) |clt| (if (clt.exl3_dequant_w != 0) 1 else 0) else 0,
+         });
+-        self.prefix = try prefix_mod.PrefixCache.init(&self);
+-        self.prefix.exact_prompt = exact != 0;
+         self.interleave = interleave != 0;
+         self.prefill_chunk = chunk;
++        self.prefix = try prefix_mod.PrefixCache.init(&self);
++        self.prefix.exact_prompt = exact != 0;
+         self.draft_confirm = confirm != 0;
+         self.profile_draft = profile != 0 and tp.rank == 0;
+         self.profile_prefill = profile_prefill != 0;
+@@ -1562,7 +1562,7 @@
+             const sp = &self.prefix.slots[slot];
+             if (partial or match_kind != .snap or !self.prefix.exact_prompt or !sp.snap_valid or
+                 !std.mem.eql(u32, sp.snap_tokens.items, tokens)) return error.BadPrefix;
+-            const sh = try self.prefix.restorePromptSnap(self, slot);
++            const sh = try self.prefix.restorePromptSnap(self, slot, start_pos);
+             if (self.mtp_enabled) try self.cuda.dtodAsync(self.mtp.slot_base_h + slot * dim_bytes, sh, dim_bytes, self.stream);
+             try self.prefix.setLivePrompt(self.a, slot, tokens);
+             return self.finishPrompt(sh, temperature, top_p, min_p, use_sample, seed);
+@@ -1571,12 +1571,17 @@
+             try self.resetSlot(slot);
+             self.prefix.invalidateSlot(slot);
+         } else if (match_kind == .snap) {
+-            const sh = try self.prefix.restorePromptSnap(self, slot);
++            const sh = try self.prefix.restorePromptSnap(self, slot, start_pos);
+             if (self.mtp_enabled) try self.cuda.dtodAsync(self.mtp.prev_chunk_h, sh, dim_bytes, self.stream);
+         } else if (match_kind == .live) {
+             if (self.mtp_enabled) try self.cuda.dtodAsync(self.mtp.prev_chunk_h, self.mtp.slot_base_h + slot * dim_bytes, dim_bytes, self.stream);
+         }
+ 
++        const slot_prefix = &self.prefix.slots[slot];
++        slot_prefix.discardAfter(start_pos);
++        slot_prefix.snap_valid = false;
++        const grid = !partial and slot_prefix.points.len > 0;
++        const tail = if (grid) prefix_mod.beforeThinkEnd(tokens) else 0;
+         var off: usize = if (match_kind == .none) 0 else start_pos;
+         var last_tok: u32 = 0;
+         var h_tids: [MAX_PREFILL_CHUNK]i32 = undefined;
+@@ -1586,7 +1591,7 @@
+         try self.cuda.htodAsync(self.d_seq_slots, std.mem.sliceAsBytes(&seq_slot), self.stream);
+ 
+         while (off < tokens.len) {
+-            const n = @min(self.prefill_chunk, tokens.len - off);
++            const n = prefix_mod.nextCount(off, tokens.len, self.prefill_chunk, tail, grid);
+             self.dsa_start = off;
+             const is_last = (off + n == tokens.len);
+             for (0..n) |i| {
+@@ -1621,6 +1626,11 @@
+                 }
+             }
+ 
++            if (grid and !is_last) {
++                if (slot_prefix.pointFor(off+n,self.prefill_chunk,tail)) |point| {
++                    try self.prefix.savePoint(self,slot,point,off+n,last_h);
++                }
++            }
+             // Warm MTP KV + indexer K cache: full prompt when MTP DSA indexer is active, else last topk positions.
+             if (self.mtp_enabled and self.mtp.w.loaded) {
+                 const mtp_win_start: usize = if (self.mtp_dsa_indexer_enabled) 0 else if (tokens.len > self.cfg.dsa.topk) tokens.len - self.cfg.dsa.topk else 0;
+diff -ruN p24/src/src/families/mistral5/cuda_prefix.zig cache24/src/src/families/mistral5/cuda_prefix.zig
+--- p24/src/src/families/mistral5/cuda_prefix.zig	2026-12-19 13:43:49.513203388 +0100
++++ cache24/src/src/families/mistral5/cuda_prefix.zig	2026-12-19 15:36:00.962400527 +0100
+@@ -10,20 +10,66 @@
+     live_tokens: std.ArrayList(u32) = .empty,
+     // Prompt-end checkpoint (saved right after prefill when prompt >= 64 tokens).
+     snap_tokens: std.ArrayList(u32) = .empty,
+-    snap_s: []CUdeviceptr = &.{},
+-    snap_q: []CUdeviceptr = &.{},
+-    snap_k: []CUdeviceptr = &.{},
+-    snap_v: []CUdeviceptr = &.{},
+-    snap_last_h: CUdeviceptr = 0,
++    snap: Checkpoint = .{},
+     snap_valid: bool = false,
++    // Grid checkpoints and one rolling checkpoint before the no-thinking suffix.
++    points: []Checkpoint = &.{},
++
++    pub fn saved(self: *const SlotPrefix, pos: usize) ?Checkpoint {
++        if (!self.snap_valid or pos == 0 or pos > self.snap_tokens.items.len) return null;
++        if (pos == self.snap_tokens.items.len) return self.snap;
++        for (self.points) |cp| if (cp.pos == pos) return cp;
++        return null;
++    }
++
++    pub fn discardAfter(self: *SlotPrefix, pos: usize) void {
++        for (self.points) |*cp| if (cp.pos > pos) {
++            cp.pos = 0;
++        };
++    }
++
++    pub fn pointFor(self: *SlotPrefix, pos: usize, stride: usize, tail: usize) ?*Checkpoint {
++        if (self.points.len == 0 or pos == 0) return null;
++        if (pos % stride == 0 and pos / stride < self.points.len)
++            return &self.points[pos / stride - 1];
++        if (pos == tail) return &self.points[self.points.len - 1];
++        return null;
++    }
+ };
+ 
++pub const Checkpoint = struct {
++    pos: usize = 0,
++    base: CUdeviceptr = 0,
++};
++
++// Do not change the token stream. Only split the last batch so a recurrent state
++// is available before the two control tokens which disappear on a tool return.
++pub fn beforeThinkEnd(tokens: []const u32) usize {
++    const S = @import("chat.zig").Special;
++    if (tokens.len > 2 and tokens[tokens.len - 2] == S.think and tokens[tokens.len - 1] == S.think_end)
++        return tokens.len - 2;
++    return 0;
++}
++
++pub fn nextCount(off: usize, end: usize, chunk: usize, tail: usize, grid: bool) usize {
++    const limit = if (off < tail) tail else end;
++    const capacity = if (grid) chunk - off % chunk else chunk;
++    return @min(limit - off, capacity);
++}
++
++fn commonPrefix(a: []const u32, b: []const u32) usize {
++    const n = @min(a.len, b.len);
++    for (a[0..n], b[0..n], 0..) |x, y, i| if (x != y) return i;
++    return n;
++}
++
+ pub const MatchKind = enum { none, live, snap };
+ 
+ pub const PrefixMatch = struct {
+     slot: usize = 0,
+     kind: MatchKind = .none,
+     matched: usize = 0,
++    common: usize = 0,
+ };
+ 
+ pub const PrefixCache = struct {
+@@ -52,21 +98,27 @@
+         const v_bytes: usize = v_dim * 3 * 2;
+         const dim_bytes: usize = cfg.dim * 2;
+ 
++        // The non-indexed MTP path only warms a sliding tail. Earlier KV is
++        // incomplete there. Interleaved prefill can end on a partial prompt.
++        const enabled = !eng.interleave and (!eng.mtp_enabled or eng.mtp_dsa_indexer_enabled);
++        const size = n_gdp * (s_bytes + q_bytes + k_bytes + v_bytes) + dim_bytes;
++        const budget = (768 * 1024 * 1024) / (size * ns);
++        const count = if (enabled) @min(budget, (eng.max_seq - 1) / eng.prefill_chunk + 1) else 0;
+         const slots = try eng.a.alloc(SlotPrefix, ns);
++        @memset(slots, .{});
++        errdefer {
++            for (slots) |*sp| if (sp.points.len != 0) eng.a.free(sp.points);
++            eng.a.free(slots);
++        }
+         for (slots) |*sp| {
+-            sp.* = .{};
+-            sp.snap_s = try eng.a.alloc(CUdeviceptr, n_gdp);
+-            sp.snap_q = try eng.a.alloc(CUdeviceptr, n_gdp);
+-            sp.snap_k = try eng.a.alloc(CUdeviceptr, n_gdp);
+-            sp.snap_v = try eng.a.alloc(CUdeviceptr, n_gdp);
+-            for (0..n_gdp) |l| {
+-                sp.snap_s[l] = try eng.trackAlloc(s_bytes);
+-                sp.snap_q[l] = try eng.trackAlloc(q_bytes);
+-                sp.snap_k[l] = try eng.trackAlloc(k_bytes);
+-                sp.snap_v[l] = try eng.trackAlloc(v_bytes);
++            const base = try eng.trackAlloc(size * (count + 1));
++            sp.snap.base = base;
++            if (count != 0) {
++                sp.points = try eng.a.alloc(Checkpoint, count);
++                for (sp.points, 1..) |*cp, i| cp.* = .{ .base = base + size * i };
+             }
+-            sp.snap_last_h = try eng.trackAlloc(dim_bytes);
+         }
++        std.debug.print("[Prefix] extra_states_per_slot={d} extra_bytes={d} stride={d}\n", .{ count, size * count * ns, eng.prefill_chunk });
+         return .{
+             .slots = slots,
+             .n_gdp = n_gdp,
+@@ -82,76 +134,88 @@
+         for (self.slots) |*sp| {
+             sp.live_tokens.deinit(a);
+             sp.snap_tokens.deinit(a);
+-            if (sp.snap_s.len > 0) a.free(sp.snap_s);
+-            if (sp.snap_q.len > 0) a.free(sp.snap_q);
+-            if (sp.snap_k.len > 0) a.free(sp.snap_k);
+-            if (sp.snap_v.len > 0) a.free(sp.snap_v);
++            if (sp.points.len != 0) a.free(sp.points);
+         }
+         if (self.slots.len > 0) a.free(self.slots);
+         self.slots = &.{};
+     }
+ 
+-    /// Finds the best idle slot for `prompt`: prefers longest exact prefix (live or prompt snapshot).
+-    /// Only a completed prompt snapshot has a saved last hidden state and a known KV boundary.
++    /// Only published checkpoints can restore the recurrent state. A matching
++    /// KV prefix on its own is insufficient. Full replay needs the final hidden state.
+     pub fn findBestIdle(self: *const PrefixCache, idle_mask: []const bool, prompt: []const u32) ?PrefixMatch {
+         if (prompt.len == 0) return null;
+         var best: ?PrefixMatch = null;
+         var best_empty: ?usize = null;
+-        const max_usable = if (prompt.len > 1) prompt.len - 1 else 0;
+         for (self.slots, 0..) |*sp, sl| {
+             if (!idle_mask[sl]) continue;
+-            if (best == null) best = .{ .slot = sl, .kind = .none, .matched = 0 };
+-            if (best_empty == null and sp.live_tokens.items.len == 0 and !sp.snap_valid) best_empty = sl;
+-            if (max_usable == 0 and !self.exact_prompt) continue;
+-
+-            const live_len = sp.live_tokens.items.len;
+-            if (live_len > 0 and live_len <= max_usable and std.mem.eql(u32, sp.live_tokens.items, prompt[0..live_len])) {
+-                if (live_len > best.?.matched) {
+-                    best = .{ .slot = sl, .kind = .live, .matched = live_len };
+-                }
++            const live = sp.live_tokens.items;
++            const cached = sp.snap_tokens.items;
++            const common_live = commonPrefix(live, prompt);
++            const common_snap = if (sp.snap_valid) commonPrefix(cached, prompt) else 0;
++            var m = PrefixMatch{ .slot = sl, .common = @max(common_live, common_snap) };
++            if (live.len > 0 and live.len < prompt.len and common_live == live.len) {
++                m.kind = .live;
++                m.matched = live.len;
+             }
+-            if (sp.snap_valid) {
+-                const sn_len = sp.snap_tokens.items.len;
+-                if (sn_len > 0 and (sn_len <= max_usable or (self.exact_prompt and sn_len == prompt.len)) and std.mem.eql(u32, sp.snap_tokens.items, prompt[0..sn_len])) {
+-                    if (sn_len > best.?.matched) {
+-                        best = .{ .slot = sl, .kind = .snap, .matched = sn_len };
++            if (common_snap > 0) {
++                if (common_snap == cached.len and (cached.len < prompt.len or self.exact_prompt) and cached.len > m.matched) {
++                    m.kind = .snap;
++                    m.matched = cached.len;
++                }
++                for (sp.points) |cp| {
++                    if (cp.pos > m.matched and cp.pos <= common_snap and cp.pos < prompt.len) {
++                        m.kind = .snap;
++                        m.matched = cp.pos;
+                     }
+                 }
+             }
++            if (best == null or m.matched > best.?.matched) best = m;
++            if (best_empty == null and live.len == 0 and !sp.snap_valid) best_empty = sl;
+         }
+         if (best) |b| {
+-            if (b.matched == 0) if (best_empty) |es| return .{ .slot = es, .kind = .none, .matched = 0 };
++            if (b.matched == 0) if (best_empty) |es| return .{ .slot = es };
+         }
+         return best;
+     }
+ 
+-    /// Saves the slot's current GDP state + last hidden state as its prompt-end snapshot (only ~30 MB D2D = 0.1 ms).
++    // One contiguous allocation per slot. Each point stores all GDP and conv
++    // state, plus the hidden vector needed by MTP at the first new position.
++    fn transfer(self: *PrefixCache, eng: anytype, slot: usize, cp: Checkpoint, comptime restore: bool) !CUdeviceptr {
++        var ptr = cp.base;
++        for (eng.gdp_pools) |gp| {
++            inline for (.{ gp.s_pool, gp.q_conv_pool, gp.k_conv_pool, gp.v_conv_pool }, .{ self.s_bytes, self.q_bytes, self.k_bytes, self.v_bytes }) |pool, size| {
++                const addr = pool + slot * size;
++                if (restore) {
++                    try eng.cuda.dtodAsync(addr, ptr, size, eng.stream);
++                } else {
++                    try eng.cuda.dtodAsync(ptr, addr, size, eng.stream);
++                }
++                ptr += size;
++            }
++        }
++        return ptr;
++    }
++
++    pub fn savePoint(self: *PrefixCache, eng: anytype, slot: usize, cp: *Checkpoint, pos: usize, last_h: CUdeviceptr) !void {
++        const h = try self.transfer(eng, slot, cp.*, false);
++        try eng.cuda.dtodAsync(h, last_h, self.dim_bytes, eng.stream);
++        cp.pos = pos;
++    }
++
+     pub fn savePromptSnap(self: *PrefixCache, eng: anytype, slot: usize, prompt: []const u32, last_h: CUdeviceptr) !void {
+-        if (prompt.len < 64 and !self.exact_prompt) return;
+         const sp = &self.slots[slot];
+-        for (eng.gdp_pools, 0..) |gp, l| {
+-            try eng.cuda.dtodAsync(sp.snap_s[l], gp.s_pool + slot * self.s_bytes, self.s_bytes, eng.stream);
+-            try eng.cuda.dtodAsync(sp.snap_q[l], gp.q_conv_pool + slot * self.q_bytes, self.q_bytes, eng.stream);
+-            try eng.cuda.dtodAsync(sp.snap_k[l], gp.k_conv_pool + slot * self.k_bytes, self.k_bytes, eng.stream);
+-            try eng.cuda.dtodAsync(sp.snap_v[l], gp.v_conv_pool + slot * self.v_bytes, self.v_bytes, eng.stream);
+-        }
+-        try eng.cuda.dtodAsync(sp.snap_last_h, last_h, self.dim_bytes, eng.stream);
++        sp.snap_valid = false;
++        if (prompt.len < 64 and !self.exact_prompt) return;
++        try self.savePoint(eng, slot, &sp.snap, prompt.len, last_h);
+         sp.snap_tokens.clearRetainingCapacity();
+         try sp.snap_tokens.appendSlice(eng.a, prompt);
+-        // Publish only after KV warmup, sampling and the health check.
+-        sp.snap_valid = false;
++        // Published only after KV warmup, sampling and the health check.
+     }
+ 
+-    /// Restores the slot's GDP state from its prompt-end snapshot (MQA + MTP KV caches [0..snap_len) are still intact!).
+-    pub fn restorePromptSnap(self: *const PrefixCache, eng: anytype, slot: usize) !CUdeviceptr {
++    pub fn restorePromptSnap(self: *PrefixCache, eng: anytype, slot: usize, pos: usize) !CUdeviceptr {
+         const sp = &self.slots[slot];
+-        for (eng.gdp_pools, 0..) |gp, l| {
+-            try eng.cuda.dtodAsync(gp.s_pool + slot * self.s_bytes, sp.snap_s[l], self.s_bytes, eng.stream);
+-            try eng.cuda.dtodAsync(gp.q_conv_pool + slot * self.q_bytes, sp.snap_q[l], self.q_bytes, eng.stream);
+-            try eng.cuda.dtodAsync(gp.k_conv_pool + slot * self.k_bytes, sp.snap_k[l], self.k_bytes, eng.stream);
+-            try eng.cuda.dtodAsync(gp.v_conv_pool + slot * self.v_bytes, sp.snap_v[l], self.v_bytes, eng.stream);
+-        }
+-        return sp.snap_last_h;
++        const cp = sp.saved(pos) orelse return error.BadPrefix;
++        return self.transfer(eng, slot, cp, true);
+     }
+ 
+     pub fn setLivePrompt(self: *PrefixCache, a: Allocator, slot: usize, prompt: []const u32) !void {
+@@ -168,6 +232,7 @@
+     pub fn invalidateSlot(self: *PrefixCache, slot: usize) void {
+         self.slots[slot].live_tokens.clearRetainingCapacity();
+         self.slots[slot].snap_valid = false;
++        self.slots[slot].discardAfter(0);
+         self.slots[slot].snap_tokens.clearRetainingCapacity();
+     }
+ };
+@@ -185,7 +250,7 @@
+             const cached: []const u32 = switch (kind) {
+                 .none => &.{},
+                 .live => slot.live_tokens.items,
+-                .snap => if (slot.snap_valid) slot.snap_tokens.items else return error.BadPrefix,
++                .snap => if (slot.saved(start) != null) slot.snap_tokens.items[0..start] else return error.BadPrefix,
+             };
+             if (cached.len != start) return error.BadPrefix;
+             self.tokens.clearRetainingCapacity();
+diff -ruN p24/src/src/families/mistral5/scheduler.zig cache24/src/src/families/mistral5/scheduler.zig
+--- p24/src/src/families/mistral5/scheduler.zig	2026-12-19 13:43:49.513247644 +0100
++++ cache24/src/src/families/mistral5/scheduler.zig	2026-12-19 15:36:00.955018668 +0100
+@@ -532,6 +532,9 @@
+             pending.markDone("cancelled", false);
+         } else return null;
+         const match = self.eng.prefix.findBestIdle(idle_mask[0..self.active.len], req.prompt_ids).?;
++        std.debug.print("[Prefix] prompt={d} common={d} reused={d} compute={d} source={s}\n", .{
++            req.prompt_ids.len, match.common, match.matched, req.prompt_ids.len - match.matched, @tagName(match.kind),
++        });
+         req.slot = match.slot;
+         req.prefix_kind = match.kind;
+         req.prefix_matched = match.matched;

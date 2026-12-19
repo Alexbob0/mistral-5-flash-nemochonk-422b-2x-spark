@@ -1,0 +1,164 @@
+{
+  "mx_exl": {
+    "all": {
+      "positions": 6536,
+      "disagree": 269,
+      "strict_disagree": 203
+    },
+    "ref_tie": {
+      "positions": 120,
+      "disagree": 64,
+      "strict_disagree": 0
+    },
+    "ref_p_ge_90": {
+      "positions": 3857,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_gt_1": {
+      "positions": 5113,
+      "disagree": 2,
+      "strict_disagree": 2
+    },
+    "ref_gap_le_025": {
+      "positions": 500,
+      "disagree": 184,
+      "strict_disagree": 119
+    }
+  },
+  "mx_p24": {
+    "all": {
+      "positions": 6536,
+      "disagree": 229,
+      "strict_disagree": 140
+    },
+    "ref_tie": {
+      "positions": 120,
+      "disagree": 49,
+      "strict_disagree": 0
+    },
+    "ref_p_ge_90": {
+      "positions": 3857,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_gt_1": {
+      "positions": 5113,
+      "disagree": 3,
+      "strict_disagree": 2
+    },
+    "ref_gap_le_025": {
+      "positions": 500,
+      "disagree": 158,
+      "strict_disagree": 82
+    }
+  },
+  "exl_p24": {
+    "all": {
+      "positions": 6536,
+      "disagree": 137,
+      "strict_disagree": 69
+    },
+    "ref_tie": {
+      "positions": 12,
+      "disagree": 3,
+      "strict_disagree": 0
+    },
+    "ref_p_ge_90": {
+      "positions": 3894,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_gt_1": {
+      "positions": 5166,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_le_025": {
+      "positions": 445,
+      "disagree": 120,
+      "strict_disagree": 57
+    }
+  },
+  "exl_round": {
+    "all": {
+      "positions": 6536,
+      "disagree": 50,
+      "strict_disagree": 0
+    },
+    "ref_tie": {
+      "positions": 12,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_p_ge_90": {
+      "positions": 3894,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_gt_1": {
+      "positions": 5166,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_le_025": {
+      "positions": 445,
+      "disagree": 50,
+      "strict_disagree": 0
+    }
+  },
+  "mx_exlround": {
+    "all": {
+      "positions": 6536,
+      "disagree": 257,
+      "strict_disagree": 169
+    },
+    "ref_tie": {
+      "positions": 120,
+      "disagree": 51,
+      "strict_disagree": 0
+    },
+    "ref_p_ge_90": {
+      "positions": 3857,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_gt_1": {
+      "positions": 5113,
+      "disagree": 3,
+      "strict_disagree": 2
+    },
+    "ref_gap_le_025": {
+      "positions": 500,
+      "disagree": 174,
+      "strict_disagree": 99
+    }
+  },
+  "exlround_p24": {
+    "all": {
+      "positions": 6536,
+      "disagree": 126,
+      "strict_disagree": 55
+    },
+    "ref_tie": {
+      "positions": 121,
+      "disagree": 31,
+      "strict_disagree": 0
+    },
+    "ref_p_ge_90": {
+      "positions": 3898,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_gt_1": {
+      "positions": 5130,
+      "disagree": 0,
+      "strict_disagree": 0
+    },
+    "ref_gap_le_025": {
+      "positions": 521,
+      "disagree": 113,
+      "strict_disagree": 46
+    }
+  }
+}

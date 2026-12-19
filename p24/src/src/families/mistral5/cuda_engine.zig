@@ -1,0 +1,2279 @@
+//! Mistral 5 batched M=B continuous decode, chunked prefill, and MTP-3 verify CUDA engine.
+const std = @import("std");
+const config_mod = @import("config.zig");
+const cuda_api = @import("cuda_api.zig");
+const astra = @import("astra.zig");
+const types = @import("cuda_types.zig");
+const mtp_mod = @import("cuda_mtp.zig");
+const cublas_mod = @import("cuda_cublas.zig");
+const prefix_mod = @import("cuda_prefix.zig");
+const tp_plan = @import("tp_plan.zig");
+const tp_comm = @import("tp_comm.zig");
+const Allocator = std.mem.Allocator;
+const Cuda = cuda_api.Cuda;
+const CUdeviceptr = cuda_api.CUdeviceptr;
+const CUstream = cuda_api.CUstream;
+
+pub const Fp8Linear = types.Fp8Linear;
+pub const Kernels = types.Kernels;
+pub const WideConnWeights = types.WideConnWeights;
+pub const LayerWeights = types.LayerWeights;
+pub const GdpPool = types.GdpPool;
+pub const MqaPool = types.MqaPool;
+pub const MAX_PREFILL_CHUNK = types.MAX_PREFILL_CHUNK;
+pub const MAX_DECODE_SLOTS = types.MAX_DECODE_SLOTS;
+pub const MTP_DEPTH = mtp_mod.MTP_DEPTH;
+pub const VERIFY_K = mtp_mod.VERIFY_K;
+pub const NGRAM_MAX_DRAFT = mtp_mod.NGRAM_MAX_DRAFT;
+pub const NGRAM_VERIFY_K = mtp_mod.NGRAM_VERIFY_K;
+pub const MAX_VERIFY_SEQS = mtp_mod.MAX_VERIFY_SEQS;
+
+pub const LoadOptions = struct {
+    enable_mtp: bool = true,
+    allow_sliding_window: bool = false,
+    check_memory_budget: bool = true,
+    host_ram_bytes: u64 = 121 * (@as(u64, 1) << 30),
+    ram_reserve_bytes: u64 = 10 * (@as(u64, 1) << 30),
+    manifest_path: ?[]const u8 = null,
+    k3_masks_path: ?[]const u8 = null,
+};
+
+pub const PrefillProf = struct {
+    active: bool = false,
+    exl3_b1_ns: u64 = 0,
+    exl3_leg_ns: u64 = 0,
+    mxfp8_ns: u64 = 0,
+    bf16_gemm_ns: u64 = 0,
+    gdp_core_ns: u64 = 0,
+    dsa_idx_ns: u64 = 0,
+    mqa_attn_ns: u64 = 0,
+    moe_prep_ns: u64 = 0,
+    moe_w1_ns: u64 = 0,
+    moe_w2_ns: u64 = 0,
+    nccl_ar1_ns: u64 = 0,
+    nccl_ar2_ns: u64 = 0,
+    mtp_ns: u64 = 0,
+};
+
+fn monotonicNs() u64 {
+    var ts: std.c.timespec = undefined;
+    if (std.c.clock_gettime(std.c.CLOCK.MONOTONIC, &ts) != 0) return 0;
+    return @as(u64, @intCast(ts.sec)) * std.time.ns_per_s + @as(u64, @intCast(ts.nsec));
+}
+
+pub const Engine = struct {
+    a: Allocator,
+    cuda: Cuda,
+    stream: CUstream,
+    k: Kernels,
+    cfg: config_mod.Config,
+    tp: tp_plan.TpConfig = tp_plan.TpConfig.single,
+    comm: tp_comm.TpComm,
+    mtp_enabled: bool = false,
+    has_exl3: bool = false,
+    dsa_indexer_enabled: bool = false,
+    mtp_dsa_indexer_enabled: bool = false,
+    dsa_nq: i32 = 1,
+    fused_rollback: bool = false,
+    short_decode: bool = false,
+    interleave: bool = false,
+    prefill_chunk: usize = 4096,
+    options: astra.Options = .{},
+    cache: astra.WeightCache = .{},
+    branch: astra.Branch = .{},
+    dsa_start: usize = 0,
+    route_layer: usize = 0,
+
+    draft_confirm: bool = true,
+    profile_draft: bool = false,
+    profile_prefill: bool = false,
+    prof: PrefillProf = .{},
+    exl3_prefill_mode: u8 = 0, // 0=legacy, 1=FP8 cuBLASLt, 2=BF16 cuBLASLt
+    exl3_prefill_min_b: i32 = 64,
+    moe_prefill_tile: u8 = 0, // 0=legacy (M=8/M=16), 32=B2-b M=32, 64=B2-b M=64
+    draft_wait_ns: u64 = 0,
+    decode_short: [2]?cuda_api.CUgraphExec = @splat(null),
+    sampled_short: ?cuda_api.CUgraphExec = null,
+    prefill_skip_dsa_topk: bool = false,
+    verify_sib_last: bool = false,
+    embed_kind: types.LinearKind = .none,
+    max_seq: u32,
+    num_slots: u32,
+
+    tok_embeddings: CUdeviceptr = 0,
+    embed_mxfp8_scale: CUdeviceptr = 0,
+    embed_exl3: Fp8Linear = .{},
+    readout_logit: CUdeviceptr = 0,
+    final_norm: CUdeviceptr = 0,
+    lm_head: Fp8Linear = .{},
+    // Fast MXFP4 Latin+Code shortlist draft lm_head (used ONLY by MTP drafter; base verify uses full lm_head!)
+    draft_lm_w: CUdeviceptr = 0,
+    draft_lm_scale: CUdeviceptr = 0,
+    draft_lm_ids: CUdeviceptr = 0,
+    draft_lm_rows: u32 = 0,
+
+    layers: []LayerWeights,
+    gdp_pools: []GdpPool,
+    mqa_pools: []MqaPool,
+    decode_graphs: []?cuda_api.CUgraphExec,
+    decode_greedy_graphs: []?cuda_api.CUgraphExec,
+    verify_graphs: [MAX_VERIFY_SEQS]?cuda_api.CUgraphExec = @splat(null),
+    verify_graphs_short: [MAX_VERIFY_SEQS]?cuda_api.CUgraphExec = @splat(null),
+    verify_sampled_graph: ?cuda_api.CUgraphExec = null,
+    verify_k_graphs: [NGRAM_VERIFY_K]?cuda_api.CUgraphExec = @splat(null),
+    verify_k_graphs_short: [NGRAM_VERIFY_K]?cuda_api.CUgraphExec = @splat(null),
+    verify_tree_graphs_short: [NGRAM_VERIFY_K]?cuda_api.CUgraphExec = @splat(null),
+    mtp_step_conf_graphs: [2]?cuda_api.CUgraphExec = @splat(null),
+    mtp_step_conf_graphs_short: [2]?cuda_api.CUgraphExec = @splat(null),
+    mtp_catchup_graphs: [NGRAM_VERIFY_K]?cuda_api.CUgraphExec = @splat(null),
+    mtp: mtp_mod.MtpRuntime = .{},
+    cublas: ?cublas_mod.CublasLt = null,
+    prefix: prefix_mod.PrefixCache = .{},
+    allocs: std.ArrayList(CUdeviceptr) = .empty,
+
+    d_token_ids: CUdeviceptr = 0,
+    d_slot_ids: CUdeviceptr = 0,
+    d_seq_slots: CUdeviceptr = 0,
+    d_positions: CUdeviceptr = 0,
+    streams: CUdeviceptr = 0,
+    norm_buf: CUdeviceptr = 0,
+    shortcut_buf: CUdeviceptr = 0,
+    mixer_out: CUdeviceptr = 0,
+    ffn_in: CUdeviceptr = 0,
+    ffn_out: CUdeviceptr = 0,
+    tp_moe_buf: CUdeviceptr = 0,
+    shared_out: CUdeviceptr = 0,
+    routed_out: CUdeviceptr = 0,
+    dense_inter: CUdeviceptr = 0,
+    gdp_q: CUdeviceptr = 0,
+    gdp_k: CUdeviceptr = 0,
+    gdp_v: CUdeviceptr = 0,
+    gdp_q_c: CUdeviceptr = 0,
+    gdp_k_c: CUdeviceptr = 0,
+    gdp_v_c: CUdeviceptr = 0,
+    gdp_gate: CUdeviceptr = 0,
+    gdp_decay_logit: CUdeviceptr = 0,
+    gdp_beta_logit: CUdeviceptr = 0,
+    gdp_g: CUdeviceptr = 0,
+    gdp_out: CUdeviceptr = 0,
+    gdp_norm_out: CUdeviceptr = 0,
+    mqa_q: CUdeviceptr = 0,
+    mqa_k: CUdeviceptr = 0,
+    mqa_v: CUdeviceptr = 0,
+    mqa_out: CUdeviceptr = 0,
+    router_logits: CUdeviceptr = 0,
+    top_ids: CUdeviceptr = 0,
+    top_weights: CUdeviceptr = 0,
+    latent_in: CUdeviceptr = 0,
+    moe_inter: CUdeviceptr = 0,
+    latent_out: CUdeviceptr = 0,
+    latent_out_f32: CUdeviceptr = 0,
+    latent_norm: CUdeviceptr = 0,
+    moe_offsets: CUdeviceptr = 0,
+    moe_sorted_tok: CUdeviceptr = 0,
+    moe_sorted_slot: CUdeviceptr = 0,
+    moe_tile_expert: CUdeviceptr = 0,
+    moe_tile_start: CUdeviceptr = 0,
+    moe_tile_cnt: CUdeviceptr = 0,
+    moe_num_tiles: CUdeviceptr = 0,
+    logits_buf: CUdeviceptr = 0,
+    argmax_buf: CUdeviceptr = 0,
+    tp_logits_local: CUdeviceptr = 0,
+    tp_logits_gathered: CUdeviceptr = 0,
+    tp_argmax_local_vals: CUdeviceptr = 0,
+    tp_argmax_local_ids: CUdeviceptr = 0,
+    tp_argmax_all_vals: CUdeviceptr = 0,
+    tp_argmax_all_ids: CUdeviceptr = 0,
+    d_temps: CUdeviceptr = 0,
+    d_top_ps: CUdeviceptr = 0,
+    d_min_ps: CUdeviceptr = 0,
+    d_seeds: CUdeviceptr = 0,
+    exl3_xh: CUdeviceptr = 0,
+    exl3_split_f32: CUdeviceptr = 0,
+    exl3_counters: CUdeviceptr = 0,
+    w1_hessians: CUdeviceptr = 0,
+    is_prefill: bool = false,
+    hessian_failed: bool = false,
+    w1_hessian_tokens: u64 = 0,
+    cur_moe_idx: i32 = -1,
+    w1_hessian_dir: ?[]const u8 = null,
+    dsa_q_in: CUdeviceptr = 0,
+    dsa_q: CUdeviceptr = 0,
+    dsa_k_raw: CUdeviceptr = 0,
+    dsa_k: CUdeviceptr = 0,
+    dsa_w: CUdeviceptr = 0,
+    dsa_scores: CUdeviceptr = 0,
+    dsa_topk_idx: CUdeviceptr = 0,
+
+    pub fn blas(self: *Engine) ?*cublas_mod.CublasLt {
+        return if (self.cublas) |*clt| clt else null;
+    }
+
+    pub fn trackAlloc(self: *Engine, bytes: usize) !CUdeviceptr {
+        const ptr = try self.cuda.alloc(bytes);
+        errdefer self.cuda.free(ptr);
+        try self.allocs.append(self.a, ptr);
+        return ptr;
+    }
+
+    pub fn load(io: std.Io, a: Allocator, dir: []const u8, cubin_path: []const u8, max_seq: u32) !Engine {
+        return loadWithSlots(io, a, dir, cubin_path, max_seq, 1);
+    }
+
+    pub fn loadWithSlots(io: std.Io, a: Allocator, dir: []const u8, cubin_path: []const u8, max_seq: u32, num_slots: u32) !Engine {
+        return loadWithTpOpts(io, a, dir, cubin_path, max_seq, num_slots, tp_plan.TpConfig.single, tp_comm.TpComm.initSingle(a), .{});
+    }
+
+    pub fn loadWithTp(
+        io: std.Io,
+        a: Allocator,
+        dir: []const u8,
+        cubin_path: []const u8,
+        max_seq: u32,
+        num_slots: u32,
+        tp: tp_plan.TpConfig,
+        comm_in: tp_comm.TpComm,
+    ) !Engine {
+        return loadWithTpOpts(io, a, dir, cubin_path, max_seq, num_slots, tp, comm_in, .{});
+    }
+
+    pub fn loadWithTpOpts(
+        io: std.Io,
+        a: Allocator,
+        dir: []const u8,
+        cubin_path: []const u8,
+        max_seq: u32,
+        num_slots: u32,
+        tp: tp_plan.TpConfig,
+        comm_in: tp_comm.TpComm,
+        opts: LoadOptions,
+    ) !Engine {
+        // Explicit ownership handoff flag: prevents double-free once resources move into `self`.
+        var owned_by_self = false;
+        var comm = comm_in;
+        errdefer if (!owned_by_self) comm.deinit();
+
+        const clamped_slots = @min(@max(num_slots, 1), @as(u32, MAX_DECODE_SLOTS));
+        var cfg = try config_mod.Config.load(io, a, dir);
+        errdefer if (!owned_by_self) cfg.deinit(a);
+        try tp.validate(&cfg);
+
+        // Scan manifest.json (if present or explicit) or consolidated.safetensors.index.json once up front.
+        var scan = try types.scanIndexOrManifest(a, io, dir, opts.manifest_path, opts.k3_masks_path, &cfg, tp);
+        defer scan.deinit(a);
+        const has_exl3 = scan.anyExl3();
+        const dsa_indexer_enabled = scan.has_dsa_indexer;
+
+        // Enforce exact causal window unless DSA Lightning Indexer is loaded or caller opts into sliding-window.
+        if (!dsa_indexer_enabled and !opts.allow_sliding_window and max_seq > cfg.dsa.topk) {
+            std.debug.print("Refusing max_seq={d} > dsa.topk={d} without DSA indexer (pass --allow-sliding-window to override)\n", .{
+                max_seq, cfg.dsa.topk,
+            });
+            return error.ContextExceedsExactWindow;
+        }
+
+        // Enable MTP whenever config declares MTP and all required sequential/shortcut tensors exist in the manifest.
+        const mtp_cfg_ok = if (cfg.mtp) |mc| (mc.n_layers > 0) else false;
+        const mtp_enabled = opts.enable_mtp and mtp_cfg_ok and scan.mtp_compatible;
+        const mtp_dsa_indexer_enabled = mtp_enabled and scan.mtp_has_dsa_indexer;
+        if (dsa_indexer_enabled) {
+            std.debug.print("DSA Lightning Indexer enabled (topk={d}, heads={d}, head_dim={d}, mtp_indexer={any})\n", .{
+                cfg.dsa.topk, cfg.dsa.n_heads, cfg.dsa.head_dim, mtp_dsa_indexer_enabled,
+            });
+        }
+        if (opts.enable_mtp and cfg.mtp != null and !mtp_enabled) {
+            std.debug.print("Disabling MTP: manifest does not include required MTP weights (safe base mode)\n", .{});
+        }
+
+        // Verify peer rank geometry, slots, max_seq, and mtp_enabled BEFORE any GPU allocation or capture!
+        const nq = try envChoice("TF_M5_DSA_NQ", 1);
+        if (nq != 1 and nq != 2 and nq != 4) return error.BadDsaWidth;
+        const fused = try envChoice("TF_M5_FUSED_ROLLBACK", 0);
+        const short = try envChoice("TF_M5_SHORT_DECODE", 0);
+        const exact = try envChoice("TF_M5_EXACT_PROMPT", 0);
+        const interleave = try envChoice("TF_M5_INTERLEAVE", 0);
+        const chunk = try prefillChunk();
+        const confirm = try envChoice("TF_M5_DRAFT_CONFIRM", 1);
+        const profile = try envChoice("TF_M5_PROFILE_DRAFT", 0);
+        const profile_prefill = try envChoice("TF_M5_PROFILE_PREFILL", 0);
+        const exl3_prefill_mode = try parseExl3PrefillMode(envSlice("TF_M5_EXL3_PREFILL"));
+        const exl3_prefill_min_b = try parseExl3PrefillMinB(envSlice("TF_M5_EXL3_PREFILL_MIN_B"));
+        const moe_prefill_tile = try parseMoePrefillTile(envSlice("TF_M5_MOE_PREFILL"));
+        if (fused > 1 or short > 1 or exact > 1 or interleave > 1 or confirm > 1 or profile > 1 or profile_prefill > 1) return error.BadExperimentFlag;
+
+        const rebalance = try envChoice("TF_M5_REBALANCE", 0);
+        if (rebalance > 1 or (rebalance == 1 and (tp.size != 2 or std.c.getenv("TF_M5_HESSIAN_DIR") != null))) return error.BadExperimentFlag;
+        const options = astra.Options{
+            .rows = @intCast(chunk),
+            .tile = try envChoice("TF_M5_DSA_TILE", 16),
+            .producers = try envChoice("TF_M5_MQA_PRODUCERS", 0),
+            .split_dsa = try envChoice("TF_M5_DSA_SPLIT", 0),
+            .cache = try envChoice("TF_M5_B1_CACHE", 0),
+            .overlap = try envChoice("TF_M5_SHORTCUT_OVERLAP", 0),
+            .trace = try envChoice("TF_M5_ROUTE_TRACE", 0),
+        };
+        try options.validate(exl3_prefill_mode, tp.size, comm.backend == .nccl, profile_prefill != 0);
+        if (options.overlap != 0 and std.c.getenv("TF_M5_HESSIAN_DIR") != null) return error.BadOverlapConfig;
+
+        // Read cubin on CPU BEFORE peer handshake so both ranks verify identical cubin + P5 options before GPU alloc!
+        const cubin = try std.Io.Dir.cwd().readFileAlloc(io, cubin_path, a, .limited(16 << 20));
+        defer a.free(cubin);
+        const cubin_hash_lo = std.hash.Wyhash.hash(0, cubin);
+
+        try comm.verifyPeerConfigV4(.{
+            .dim = cfg.dim,
+            .n_layers = cfg.n_layers,
+            .vocab_size = cfg.vocab_size,
+            .max_seq = max_seq,
+            .num_slots = clamped_slots,
+            .mtp_enabled = if (mtp_enabled) 1 else 0,
+            .protocol = 5,
+            .nq = nq,
+            .experiments = fused | (short << 1) | (exact << 2) | (interleave << 3) | (confirm << 4),
+        }, .{
+            .exl3_prefill_mode = exl3_prefill_mode,
+            .moe_prefill_tile = moe_prefill_tile,
+            .shortcut_overlap = options.overlap,
+            .reserved0 = rebalance,
+            .exl3_prefill_min_b = @intCast(exl3_prefill_min_b),
+            .cubin_hash_lo = cubin_hash_lo,
+        });
+
+        try comm.verifyAstra(options);
+        std.debug.print("Astra rank={d} options={any}\n", .{ tp.rank, options });
+
+        // Pre-allocation unified memory guard (rejects OOM configs like 8x512K before allocating GPU memory).
+        if (opts.check_memory_budget) {
+            const budget = tp_plan.estimateRankMemoryProfile(
+                &cfg,
+                tp,
+                max_seq,
+                clamped_slots,
+                mtp_enabled,
+                has_exl3,
+                options.capacity(),
+                opts.host_ram_bytes,
+                opts.ram_reserve_bytes,
+                .{
+                    .astra = options,
+                    .prefix_stride = if (!mtp_enabled or mtp_dsa_indexer_enabled) chunk else 0,
+                    .w1 = scan.layer_w1_exl3_k,
+                    .w2 = scan.layer_w2_exl3,
+                    .mtp_k = scan.mtp_w1_exl3_k,
+                    .mtp_w2 = scan.mtp_w2_exl3,
+                    .trunk_exl3 = scan.has_exl3_trunk,
+                    .hessians = std.c.getenv("TF_M5_HESSIAN_DIR") != null,
+                    .exl3_prefill_dequant = exl3_prefill_mode != 0,
+                },
+            );
+            tp_plan.checkMemoryBudget(budget) catch |err| {
+                const gib: f64 = @floatFromInt(@as(u64, 1) << 30);
+                std.debug.print("Memory budget exceeded on rank {d}: weights={d:.2} GiB + kv={d:.2} GiB + rt={d:.2} GiB + reserve={d:.2} GiB = {d:.2} GiB > {d:.2} GiB\n", .{
+                    tp.rank,
+                    @as(f64, @floatFromInt(budget.weight_bytes)) / gib,
+                    @as(f64, @floatFromInt(budget.kv_bytes)) / gib,
+                    @as(f64, @floatFromInt(budget.runtime_buffer_bytes)) / gib,
+                    @as(f64, @floatFromInt(budget.reserve_bytes)) / gib,
+                    @as(f64, @floatFromInt(budget.total_bytes)) / gib,
+                    @as(f64, @floatFromInt(budget.host_ram_bytes)) / gib,
+                });
+                return err;
+            };
+        }
+
+        var cuda = try Cuda.init(0);
+        errdefer if (!owned_by_self) cuda.deinit();
+        const stream = try cuda.createStream();
+        errdefer if (!owned_by_self and stream != null) {
+            _ = cuda.cuStreamDestroy_v2(stream);
+        };
+
+        const kernels = try Kernels.load(&cuda, cubin);
+
+        const layers = try a.alloc(LayerWeights, cfg.layers.len);
+        errdefer if (!owned_by_self) a.free(layers);
+        var n_gdp: usize = 0;
+        var n_mqa: usize = 0;
+        for (cfg.layers, 0..) |spec, i| {
+            layers[i] = .{ .spec = spec };
+            if (spec.mixer == .gdp) {
+                layers[i].gdp_pool_idx = n_gdp;
+                n_gdp += 1;
+            } else if (spec.mixer == .sparse_mqa) {
+                layers[i].mqa_pool_idx = n_mqa;
+                n_mqa += 1;
+            }
+        }
+
+        const gdp_pools = try a.alloc(GdpPool, n_gdp);
+        errdefer if (!owned_by_self) a.free(gdp_pools);
+        const mqa_pools = try a.alloc(MqaPool, n_mqa);
+        errdefer if (!owned_by_self) a.free(mqa_pools);
+        const decode_graphs = try a.alloc(?cuda_api.CUgraphExec, clamped_slots);
+        errdefer if (!owned_by_self) a.free(decode_graphs);
+        @memset(decode_graphs, null);
+        const decode_greedy_graphs = try a.alloc(?cuda_api.CUgraphExec, clamped_slots);
+        errdefer if (!owned_by_self) a.free(decode_greedy_graphs);
+        @memset(decode_greedy_graphs, null);
+
+        var self = Engine{
+            .options = options,
+            .a = a,
+            .cuda = cuda,
+            .stream = stream,
+            .k = kernels,
+            .cfg = cfg,
+            .tp = tp,
+            .comm = comm,
+            .mtp_enabled = mtp_enabled,
+            .dsa_nq = nq,
+            .fused_rollback = fused != 0,
+            .short_decode = short != 0,
+            .has_exl3 = has_exl3,
+            .dsa_indexer_enabled = dsa_indexer_enabled,
+            .mtp_dsa_indexer_enabled = mtp_dsa_indexer_enabled,
+            .embed_kind = if (scan.embed_sliced_exl3) .exl3 else if (scan.embed_mxfp8) .mxfp8 else .none,
+            .max_seq = max_seq,
+            .num_slots = clamped_slots,
+            .layers = layers,
+            .gdp_pools = gdp_pools,
+            .mqa_pools = mqa_pools,
+            .decode_graphs = decode_graphs,
+            .decode_greedy_graphs = decode_greedy_graphs,
+        };
+        owned_by_self = true;
+        errdefer self.deinit();
+
+        const E: usize = tp.localExperts(&self.cfg);
+        const hidden_e: usize = self.cfg.moe.expert_hidden_dim;
+        const latent: usize = self.cfg.moe.expert_latent_dim;
+        for (self.layers, 0..) |*l, li| {
+            if (l.spec.ffn == .moe) {
+                const w1_k = scan.layer_w1_exl3_k[li];
+                if (w1_k == 2 or w1_k == 3) {
+                    l.moe.w1_is_exl3 = true;
+                    l.moe.w1_k_bits = w1_k;
+                    const w1_trellis_bytes: usize = (latent / 16) * (hidden_e / 16) * (@as(usize, w1_k) * 16) * 2;
+                    l.moe.w1_trellis = try self.trackAlloc(E * w1_trellis_bytes);
+                    l.moe.w1_suh = try self.trackAlloc(E * latent * 2);
+                    l.moe.w1_svh = try self.trackAlloc(E * hidden_e * 2);
+                } else {
+                    l.moe.w1_codes = try self.trackAlloc(E * hidden_e * (latent / 2));
+                    l.moe.w1_scales = try self.trackAlloc(E * hidden_e * (latent / 32));
+                }
+                if (scan.layer_w2_exl3[li]) {
+                    l.moe.w2_is_exl3 = true;
+                    const w2_trellis_bytes: usize = (hidden_e / 16) * (latent / 16) * (3 * 16) * 2;
+                    l.moe.w2_trellis = try self.trackAlloc(E * w2_trellis_bytes);
+                    l.moe.w2_suh = try self.trackAlloc(E * hidden_e * 2);
+                    l.moe.w2_svh = try self.trackAlloc(E * latent * 2);
+                } else {
+                    l.moe.w2_codes = try self.trackAlloc(E * latent * (hidden_e / 2));
+                    l.moe.w2_scales = try self.trackAlloc(E * latent * (hidden_e / 32));
+                }
+            }
+        }
+        if (scan.lm_head_sliced_exl3) {
+            const total_slices: usize = 8;
+            if (total_slices % tp.size != 0 or self.cfg.vocab_size % total_slices != 0) return error.BadTpSplit;
+            const loc_slices: usize = total_slices / tp.size;
+            const sr: usize = self.cfg.vocab_size / total_slices;
+            const sl_trellis_bytes: usize = (self.cfg.dim / 16) * (sr / 16) * (8 * 16) * 2;
+            self.lm_head = .{
+                .kind = .exl3,
+                .trellis = try self.trackAlloc(loc_slices * sl_trellis_bytes),
+                .suh = try self.trackAlloc(loc_slices * self.cfg.dim * 2),
+                .svh = try self.trackAlloc(loc_slices * sr * 2),
+                .k_bits = 8,
+                .n_slices = @intCast(loc_slices),
+                .slice_rows = @intCast(sr),
+                .mul1_count = 0,
+            };
+        }
+        if (scan.embed_sliced_exl3) {
+            const total_slices: usize = 8;
+            if (total_slices % tp.size != 0 or self.cfg.vocab_size % total_slices != 0) return error.BadTpSplit;
+            const loc_slices: usize = total_slices / tp.size;
+            const sr: usize = self.cfg.vocab_size / total_slices;
+            const sl_trellis_bytes: usize = (self.cfg.dim / 16) * (sr / 16) * (8 * 16) * 2;
+            self.embed_exl3 = .{
+                .kind = .exl3,
+                .trellis = try self.trackAlloc(loc_slices * sl_trellis_bytes),
+                .suh = try self.trackAlloc(loc_slices * self.cfg.dim * 2),
+                .svh = try self.trackAlloc(loc_slices * sr * 2),
+                .k_bits = 8,
+                .n_slices = @intCast(loc_slices),
+                .slice_rows = @intCast(sr),
+                .mul1_count = 0,
+            };
+        }
+        if (self.mtp_enabled) {
+            try mtp_mod.preallocExperts(&self, scan.mtp_w1_exl3_k, scan.mtp_w2_exl3);
+        }
+        try types.loadScanned(&self, io, dir, &scan);
+        try self.validateLoadedWeights();
+        if (rebalance != 0) try @import("placement.zig").install(&self);
+        if (self.draft_lm_rows > 0) {
+            std.debug.print("Loaded fast MXFP4 draft lm_head shortlist: {d} local rows/rank (MTP_DEPTH={d}, NGRAM_K={d})\n", .{
+                self.draft_lm_rows, MTP_DEPTH, NGRAM_VERIFY_K,
+            });
+        }
+        try types.allocRuntimeBuffers(&self);
+        if (self.tp.rank == 0) {
+            if (std.c.getenv("TF_M5_HESSIAN_DIR")) |hdir_ptr| {
+                const hdir = std.mem.span(hdir_ptr);
+                if (hdir.len > 0) {
+                    const n_moe_total: usize = 37;
+                    const h_bytes: usize = n_moe_total * latent * latent * 4;
+                    self.w1_hessians = try self.trackAlloc(h_bytes);
+                    try self.cuda.zero(self.w1_hessians, h_bytes);
+                    self.w1_hessian_dir = hdir;
+                    std.debug.print("W1 Hessian calibration collector active ({d} MiB) -> {s}\n", .{ h_bytes >> 20, hdir });
+                }
+            }
+        }
+        self.d_seq_slots = try self.trackAlloc(options.capacity() * 4);
+        if (self.mtp_enabled) {
+            try mtp_mod.allocRuntime(&self);
+        } else {
+            // Base greedy argmax (`launchFusedLmHeadArgmax`) only needs the tiny 16 KiB partial argmax buffers.
+            const max_b: usize = @max(@as(usize, clamped_slots), mtp_mod.MAX_VERIFY_SEQS * mtp_mod.VERIFY_K);
+            self.mtp.part_vals = try self.trackAlloc(max_b * @as(usize, @intCast(mtp_mod.LM_ARGMAX_PARTS)) * 4);
+            self.mtp.part_ids = try self.trackAlloc(max_b * @as(usize, @intCast(mtp_mod.LM_ARGMAX_PARTS)) * 4);
+        }
+        self.cublas = cublas_mod.CublasLt.tryInit(&self.cuda, options.capacity(), @max(tp.localDenseHidden(&self.cfg), self.cfg.dim * 2));
+        if (exl3_prefill_mode != 0) {
+            if (self.cublas) |*clt| {
+                if (!clt.ensureDequantBuf(&self.cuda)) return error.Exl3PrefillUnavailable;
+            } else {
+                return error.Exl3PrefillUnavailable;
+            }
+        }
+        if (options.cache != 0) self.cache.slab = try self.trackAlloc(astra.cache_bytes);
+        if (options.overlap != 0) {
+            const route_k = @max(self.cfg.dim * 2, tp.localDenseHidden(&self.cfg), self.cfg.moe.num_experts_per_tok * latent);
+            try self.branch.setup(&self, options.capacity(), route_k);
+        }
+        try self.comm.verifyPeerRuntimeReady(.{
+            .cublas_ready = if (self.cublas != null) 1 else 0,
+            .dequant_ready = if (self.cublas) |clt| (if (clt.exl3_dequant_w != 0) 1 else 0) else 0,
+        });
+        self.interleave = interleave != 0;
+        self.prefill_chunk = chunk;
+        self.prefix = try prefix_mod.PrefixCache.init(&self);
+        self.prefix.exact_prompt = exact != 0;
+        self.draft_confirm = confirm != 0;
+        self.profile_draft = profile != 0 and tp.rank == 0;
+        self.profile_prefill = profile_prefill != 0;
+        self.exl3_prefill_mode = exl3_prefill_mode;
+        self.exl3_prefill_min_b = exl3_prefill_min_b;
+        self.moe_prefill_tile = moe_prefill_tile;
+        if (exl3_prefill_mode != 0 or moe_prefill_tile != 0) {
+            std.debug.print("Prefill fast paths active on rank {d}: exl3_mode={d} (min_b={d}), moe_tile={d}\n", .{
+                tp.rank, exl3_prefill_mode, exl3_prefill_min_b, moe_prefill_tile,
+            });
+        }
+        try self.resetState();
+        if (self.comm.isDistributed() and self.comm.backend == .nccl) {
+            try self.comm.enableRoce(
+                &self.cuda,
+                self.k.roce_allreduce_bf16,
+                self.k.roce_allreduce_wide_write_bf16,
+                self.k.roce_allgather_argmax,
+                self.k.roce_draft_conf_merge,
+            );
+        }
+        // Finish default-stream uploads and counter initialization before replay on the non-blocking stream.
+        try self.cuda.sync();
+        if (self.comm.supportsGraphCapture()) {
+            try self.captureGraphs();
+        }
+        return self;
+    }
+
+    fn validateLoadedWeights(self: *const Engine) !void {
+        const embed_ok = switch (self.embed_kind) {
+            .none => self.tok_embeddings != 0,
+            .mxfp8 => self.tok_embeddings != 0 and self.embed_mxfp8_scale != 0,
+            .exl3 => self.embed_exl3.isLoaded(),
+            .fp8 => false,
+        };
+        if (!embed_ok or self.readout_logit == 0 or self.final_norm == 0 or !self.lm_head.isLoaded()) {
+            return error.MissingRequiredWeight;
+        }
+        const loc_E: u32 = self.tp.localExperts(&self.cfg);
+        for (self.layers) |l| {
+            if (l.spec.mixer != null and (l.attn_norm == 0 or l.attn_conn.read_logit == 0 or l.attn_conn.write_logit == 0 or l.attn_conn.retention_logit == 0)) {
+                return error.MissingRequiredWeight;
+            }
+            if (l.spec.mixer == .gdp) {
+                if (!l.gdp.wq.isLoaded() or !l.gdp.wk.isLoaded() or !l.gdp.wv.isLoaded() or !l.gdp.wo_gate.isLoaded() or !l.gdp.wo.isLoaded()) {
+                    return error.MissingRequiredWeight;
+                }
+            } else if (l.spec.mixer == .sparse_mqa) {
+                if (!l.mqa.wq.isLoaded() or !l.mqa.wk.isLoaded() or !l.mqa.wv.isLoaded() or !l.mqa.wo.isLoaded()) {
+                    return error.MissingRequiredWeight;
+                }
+                if (self.dsa_indexer_enabled and !l.mqa.indexer.isLoaded()) {
+                    return error.MissingRequiredWeight;
+                }
+            }
+            if (l.spec.ffn == .dense_ffn) {
+                if (!l.dense_ffn.w1.isLoaded() or !l.dense_ffn.w2.isLoaded()) return error.MissingRequiredWeight;
+            } else if (l.spec.ffn == .moe) {
+                if (l.moe.shortcut_read_logit == 0 or l.moe.shortcut_pre_norm == 0 or l.moe.gate == 0 or l.moe.expert_norm == 0) {
+                    return error.MissingRequiredWeight;
+                }
+                if (!l.moe.down_proj.isLoaded() or !l.moe.up_proj.isLoaded() or !l.moe.shared_w1.isLoaded() or !l.moe.shared_w2.isLoaded()) {
+                    return error.MissingRequiredWeight;
+                }
+                if (l.moe.w1_is_exl3 and (l.moe.w1_trellis_count != loc_E or l.moe.w1_suh_count != loc_E or l.moe.w1_svh_count != loc_E or l.moe.w1_mul1_count != loc_E)) {
+                    return error.IncompleteExl3ExpertWeights;
+                }
+                if (l.moe.w2_is_exl3 and (l.moe.w2_trellis_count != loc_E or l.moe.w2_suh_count != loc_E or l.moe.w2_svh_count != loc_E or l.moe.w2_mul1_count != loc_E)) {
+                    return error.IncompleteExl3ExpertWeights;
+                }
+            }
+        }
+        if (self.mtp_enabled) {
+            const w = &self.mtp.w;
+            const need_sc = if (self.cfg.mtp) |mc| mc.shortcut_moe else false;
+            if (!w.loaded or !w.linear.isLoaded() or w.norm == 0 or w.norm_e == 0 or w.norm_h == 0 or w.attn_norm == 0 or w.ffn_norm == 0 or (need_sc and w.moe.shortcut_pre_norm == 0) or w.moe.gate == 0 or w.moe.expert_norm == 0) {
+                return error.MissingRequiredMtpWeight;
+            }
+            if (!w.mqa.wq.isLoaded() or !w.mqa.wk.isLoaded() or !w.mqa.wv.isLoaded() or !w.mqa.wo.isLoaded() or !w.moe.down_proj.isLoaded() or !w.moe.up_proj.isLoaded() or !w.moe.shared_w1.isLoaded() or !w.moe.shared_w2.isLoaded()) {
+                return error.MissingRequiredMtpWeight;
+            }
+            if (w.moe.w1_is_exl3 and (w.moe.w1_trellis_count != loc_E or w.moe.w1_suh_count != loc_E or w.moe.w1_svh_count != loc_E or w.moe.w1_mul1_count != loc_E)) {
+                return error.IncompleteExl3ExpertWeights;
+            }
+            if (w.moe.w2_is_exl3 and (w.moe.w2_trellis_count != loc_E or w.moe.w2_suh_count != loc_E or w.moe.w2_svh_count != loc_E or w.moe.w2_mul1_count != loc_E)) {
+                return error.IncompleteExl3ExpertWeights;
+            }
+            if (self.mtp_dsa_indexer_enabled and !w.mqa.indexer.isLoaded()) {
+                return error.MissingRequiredMtpWeight;
+            }
+        }
+    }
+
+    pub fn deinit(self: *Engine) void {
+        if (self.branch.stream != null) {
+            self.cuda.syncStream(self.stream) catch {};
+            self.branch.release(self);
+        }
+        for (self.decode_short) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        if (self.sampled_short) |g| _ = self.cuda.cuGraphExecDestroy(g);
+        self.prefix.deinit(self.a);
+        if (self.cublas) |*clt| clt.deinit(&self.cuda);
+        if (self.verify_sampled_graph) |g| _ = self.cuda.cuGraphExecDestroy(g);
+        for (self.verify_k_graphs) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.verify_k_graphs_short) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.verify_tree_graphs_short) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.mtp_step_conf_graphs) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.mtp_step_conf_graphs_short) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.mtp_catchup_graphs) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.decode_graphs) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.decode_greedy_graphs) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.verify_graphs) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        for (self.verify_graphs_short) |mg| if (mg) |g| {
+            _ = self.cuda.cuGraphExecDestroy(g);
+        };
+        if (self.mtp.snaps.len > 0) self.a.free(self.mtp.snaps);
+        self.a.free(self.decode_greedy_graphs);
+        self.a.free(self.decode_graphs);
+        self.a.free(self.gdp_pools);
+        self.a.free(self.mqa_pools);
+        if (self.stream != null) _ = self.cuda.cuStreamDestroy_v2(self.stream);
+        for (self.allocs.items) |ptr| self.cuda.free(ptr);
+        self.allocs.deinit(self.a);
+        self.a.free(self.layers);
+        self.cfg.deinit(self.a);
+        self.comm.deinitRoce(&self.cuda);
+        self.comm.deinit();
+        self.cuda.deinit();
+        self.* = undefined;
+    }
+
+    pub fn resetState(self: *Engine) !void {
+        for (0..self.num_slots) |s| try self.resetSlot(s);
+    }
+
+    pub fn resetSlot(self: *Engine, slot: usize) !void {
+        if (slot >= self.num_slots) return error.InvalidBatch;
+        const loc_gdp_qk: usize = self.tp.localGdpQkHeads(&self.cfg);
+        const loc_gdp_v: usize = self.tp.localGdpVHeads(&self.cfg);
+        const q_dim: usize = loc_gdp_qk * self.cfg.gdp.qk_head_dim;
+        const k_dim: usize = q_dim * self.cfg.gdp.num_householder;
+        const v_dim: usize = loc_gdp_v * self.cfg.gdp.v_head_dim * self.cfg.gdp.num_householder;
+        const s_bytes: usize = loc_gdp_qk * self.cfg.gdp.qk_head_dim * self.cfg.gdp.v_head_dim * 4;
+        for (self.gdp_pools) |gp| {
+            try self.cuda.zeroAsync(gp.s_pool + slot * s_bytes, s_bytes, self.stream);
+            try self.cuda.zeroAsync(gp.q_conv_pool + slot * q_dim * 3 * 2, q_dim * 3 * 2, self.stream);
+            try self.cuda.zeroAsync(gp.k_conv_pool + slot * k_dim * 3 * 2, k_dim * 3 * 2, self.stream);
+            try self.cuda.zeroAsync(gp.v_conv_pool + slot * v_dim * 3 * 2, v_dim * 3 * 2, self.stream);
+        }
+    }
+
+    pub fn runVerifyStepEager(self: *Engine, ns: i32, fused_argmax: bool) !void {
+        if (ns < 1 or ns > tp_plan.max_verify_rows / VERIFY_K) return error.VerifyBatchTooLarge;
+        if (fused_argmax) {
+            for (0..MTP_DEPTH) |d| {
+                const h_in = if (d % 2 == 0) self.mtp.h_cur else self.mtp.h_next;
+                const h_out = if (d % 2 == 0) self.mtp.h_next else self.mtp.h_cur;
+                try mtp_mod.recordMtpLayer(self, h_in, h_out, ns, true);
+                var pdo = self.mtp.d_mtp_out_ids;
+                var pmt = self.mtp.d_mtp_tids;
+                var pmp = self.mtp.d_mtp_pos;
+                var pvt = self.d_token_ids;
+                var pad = self.mtp.d_all_drafts;
+                var pS: i32 = ns;
+                var pst: i32 = @intCast(d);
+                var pvk: i32 = @intCast(VERIFY_K);
+                var args = [_]?*anyopaque{ &pdo, &pmt, &pmp, &pvt, &pad, &pS, &pst, &pvk };
+                try self.cuda.launchOn(self.stream, self.k.mtp_advance_step, .{ 1, 1, 1 }, .{ 32, 1, 1 }, 0, &args);
+            }
+            try self.recordBatch(ns, @intCast(VERIFY_K), true, true, true);
+        } else {
+            try self.recordBatch(ns, @intCast(VERIFY_K), true, true, false);
+        }
+    }
+
+    fn shortGraph(self: *Engine, steps: i32, greedy: bool) !cuda_api.CUgraphExec {
+        self.prefill_skip_dsa_topk = true;
+        defer self.prefill_skip_dsa_topk = false;
+        try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+        try self.recordBatch(1, steps, steps > 1, true, greedy);
+        var graph: cuda_api.CUgraph = undefined;
+        try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &graph));
+        defer _ = self.cuda.cuGraphDestroy(graph);
+        var exec: cuda_api.CUgraphExec = undefined;
+        try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&exec, graph, 0));
+        return exec;
+    }
+
+    fn captureGraphs(self: *Engine) !void {
+        if (self.short_decode and self.dsa_indexer_enabled) {
+            self.decode_short[0] = try self.shortGraph(1, true);
+            self.decode_short[1] = try self.shortGraph(1, false);
+            if (self.mtp_enabled) self.sampled_short = try self.shortGraph(VERIFY_K, false);
+        }
+        for (1..self.num_slots + 1) |bs| {
+            // Sampled decode graph (writes full logits_buf for top_p / min_p sampling)
+            try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+            try self.recordBatch(@intCast(bs), 1, false, true, false);
+            var graph: cuda_api.CUgraph = undefined;
+            try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &graph));
+            defer _ = self.cuda.cuGraphDestroy(graph);
+            var exec: cuda_api.CUgraphExec = undefined;
+            try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&exec, graph, 0));
+            self.decode_graphs[bs - 1] = exec;
+
+            // Greedy decode graph (fused_argmax=true: exchanges only 8 bytes/row/rank in TP=2!)
+            try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+            try self.recordBatch(@intCast(bs), 1, false, true, true);
+            var ggraph: cuda_api.CUgraph = undefined;
+            try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &ggraph));
+            defer _ = self.cuda.cuGraphDestroy(ggraph);
+            var gexec: cuda_api.CUgraphExec = undefined;
+            try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&gexec, ggraph, 0));
+            self.decode_greedy_graphs[bs - 1] = gexec;
+        }
+        if (!self.mtp_enabled) return;
+        const max_vs = @min(@as(usize, self.num_slots), MAX_VERIFY_SEQS, tp_plan.max_verify_rows / VERIFY_K);
+        for (1..max_vs + 1) |ns| {
+            try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+            // Capture all 3 MTP draft steps + on-GPU advance + 4-token base verify into ONE graph!
+            for (0..MTP_DEPTH) |d| {
+                const h_in = if (d % 2 == 0) self.mtp.h_cur else self.mtp.h_next;
+                const h_out = if (d % 2 == 0) self.mtp.h_next else self.mtp.h_cur;
+                try mtp_mod.recordMtpLayer(self, h_in, h_out, @intCast(ns), true);
+                var pdo = self.mtp.d_mtp_out_ids;
+                var pmt = self.mtp.d_mtp_tids;
+                var pmp = self.mtp.d_mtp_pos;
+                var pvt = self.d_token_ids;
+                var pad = self.mtp.d_all_drafts;
+                var pS: i32 = @intCast(ns);
+                var pst: i32 = @intCast(d);
+                var pvk: i32 = @intCast(VERIFY_K);
+                var args = [_]?*anyopaque{ &pdo, &pmt, &pmp, &pvt, &pad, &pS, &pst, &pvk };
+                try self.cuda.launchOn(self.stream, self.k.mtp_advance_step, .{ 1, 1, 1 }, .{ 32, 1, 1 }, 0, &args);
+            }
+            try self.recordBatch(@intCast(ns), @intCast(VERIFY_K), true, true, true);
+            var graph: cuda_api.CUgraph = undefined;
+            try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &graph));
+            defer _ = self.cuda.cuGraphDestroy(graph);
+            var exec: cuda_api.CUgraphExec = undefined;
+            try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&exec, graph, 0));
+            self.verify_graphs[ns - 1] = exec;
+        }
+        // Sampled B==1 MTP-5 verify graph: VERIFY_K-token base forward writing full logits_buf.
+        try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+        try self.recordBatch(1, @intCast(VERIFY_K), true, true, false);
+        var sg: cuda_api.CUgraph = undefined;
+        try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &sg));
+        defer _ = self.cuda.cuGraphDestroy(sg);
+        var sexec: cuda_api.CUgraphExec = undefined;
+        try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&sexec, sg, 0));
+        self.verify_sampled_graph = sexec;
+
+        // Zero-draft-cost Suffix N-gram B==1 verify graph (8 tokens in one shot!) + Adaptive verify graphs K=2..8!
+        for (2..NGRAM_VERIFY_K + 1) |k| {
+            try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+            try self.recordBatch(1, @intCast(k), true, true, true);
+            var kg: cuda_api.CUgraph = undefined;
+            try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &kg));
+            defer _ = self.cuda.cuGraphDestroy(kg);
+            var kexec: cuda_api.CUgraphExec = undefined;
+            try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&kexec, kg, 0));
+            self.verify_k_graphs[k - 1] = kexec;
+        }
+        if (self.comm.roce != null and self.draft_lm_rows > 0) {
+            for (0..2) |par| {
+                const h_in = if (par == 0) self.mtp.h_cur else self.mtp.h_next;
+                const h_out = if (par == 0) self.mtp.h_next else self.mtp.h_cur;
+                try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+                try mtp_mod.recordMtpStepConf(self, h_in, h_out);
+                var sg_c: cuda_api.CUgraph = undefined;
+                try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &sg_c));
+                defer _ = self.cuda.cuGraphDestroy(sg_c);
+                var sexec_c: cuda_api.CUgraphExec = undefined;
+                try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&sexec_c, sg_c, 0));
+                self.mtp_step_conf_graphs[par] = sexec_c;
+            }
+        }
+
+        // Pre-captured KV-only async MTP catch-up graphs for r_cnt = 1..NGRAM_VERIFY_K (~0.35ms vs ~4.5ms!).
+        for (1..NGRAM_VERIFY_K + 1) |rc| {
+            try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+            try mtp_mod.recordMtpKvOnly(self, self.mtp.h_cur, @intCast(rc));
+            var cg: cuda_api.CUgraph = undefined;
+            try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &cg));
+            defer _ = self.cuda.cuGraphDestroy(cg);
+            var cexec: cuda_api.CUgraphExec = undefined;
+            try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&cexec, cg, 0));
+            self.mtp_catchup_graphs[rc - 1] = cexec;
+        }
+
+        // Dual Short-Context (< dsa.topk) CUDA Graphs: keeps k_idx_pool 100% populated while skipping
+        // all 100+ DSA scoring/wq_b/topk kernels when pos < 2048 (-12 to -14 ms/round, 100% exact!).
+        if (self.dsa_indexer_enabled) {
+            self.prefill_skip_dsa_topk = true;
+            defer self.prefill_skip_dsa_topk = false;
+            for (1..max_vs + 1) |ns| {
+                try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+                for (0..MTP_DEPTH) |d| {
+                    const h_in = if (d % 2 == 0) self.mtp.h_cur else self.mtp.h_next;
+                    const h_out = if (d % 2 == 0) self.mtp.h_next else self.mtp.h_cur;
+                    try mtp_mod.recordMtpLayer(self, h_in, h_out, @intCast(ns), true);
+                    var pdo = self.mtp.d_mtp_out_ids;
+                    var pmt = self.mtp.d_mtp_tids;
+                    var pmp = self.mtp.d_mtp_pos;
+                    var pvt = self.d_token_ids;
+                    var pad = self.mtp.d_all_drafts;
+                    var pS: i32 = @intCast(ns);
+                    var pst: i32 = @intCast(d);
+                    var pvk: i32 = @intCast(VERIFY_K);
+                    var args = [_]?*anyopaque{ &pdo, &pmt, &pmp, &pvt, &pad, &pS, &pst, &pvk };
+                    try self.cuda.launchOn(self.stream, self.k.mtp_advance_step, .{ 1, 1, 1 }, .{ 32, 1, 1 }, 0, &args);
+                }
+                try self.recordBatch(@intCast(ns), @intCast(VERIFY_K), true, true, true);
+                var graph: cuda_api.CUgraph = undefined;
+                try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &graph));
+                defer _ = self.cuda.cuGraphDestroy(graph);
+                var exec: cuda_api.CUgraphExec = undefined;
+                try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&exec, graph, 0));
+                self.verify_graphs_short[ns - 1] = exec;
+            }
+            for (2..NGRAM_VERIFY_K + 1) |k| {
+                try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+                try self.recordBatch(1, @intCast(k), true, true, true);
+                var kg_s: cuda_api.CUgraph = undefined;
+                try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &kg_s));
+                defer _ = self.cuda.cuGraphDestroy(kg_s);
+                var kexec_s: cuda_api.CUgraphExec = undefined;
+                try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&kexec_s, kg_s, 0));
+                self.verify_k_graphs_short[k - 1] = kexec_s;
+            }
+            // Pre-captured Tree-2 short-context verify graphs (K = 3..8, last token = root's top-2 sibling!).
+            {
+                self.verify_sib_last = true;
+                defer self.verify_sib_last = false;
+                for (3..NGRAM_VERIFY_K + 1) |k| {
+                    try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+                    try self.recordBatch(1, @intCast(k), true, true, true);
+                    var tg_s: cuda_api.CUgraph = undefined;
+                    try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &tg_s));
+                    defer _ = self.cuda.cuGraphDestroy(tg_s);
+                    var texec_s: cuda_api.CUgraphExec = undefined;
+                    try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&texec_s, tg_s, 0));
+                    self.verify_tree_graphs_short[k - 1] = texec_s;
+                }
+            }
+            if (self.comm.roce != null and self.draft_lm_rows > 0) {
+                for (0..2) |par| {
+                    const h_in = if (par == 0) self.mtp.h_cur else self.mtp.h_next;
+                    const h_out = if (par == 0) self.mtp.h_next else self.mtp.h_cur;
+                    try cuda_api.check(self.cuda.cuStreamBeginCapture_v2(self.stream, 0));
+                    try mtp_mod.recordMtpStepConf(self, h_in, h_out);
+                    var sg_cs: cuda_api.CUgraph = undefined;
+                    try cuda_api.check(self.cuda.cuStreamEndCapture(self.stream, &sg_cs));
+                    defer _ = self.cuda.cuGraphDestroy(sg_cs);
+                    var sexec_cs: cuda_api.CUgraphExec = undefined;
+                    try cuda_api.check(self.cuda.cuGraphInstantiateWithFlags(&sexec_cs, sg_cs, 0));
+                    self.mtp_step_conf_graphs_short[par] = sexec_cs;
+                }
+            }
+        }
+    }
+
+    fn findLayerByCkpt(self: *Engine, ckpt_idx: usize) ?*LayerWeights {
+        for (self.layers) |*l| {
+            if (l.spec.ckpt_index == ckpt_idx) return l;
+        }
+        return null;
+    }
+
+    fn resolveSlicedExl3Target(self: *Engine, lin: *Fp8Linear, prefix: []const u8, name: []const u8) ?types.Target {
+        if (!std.mem.startsWith(u8, name, prefix)) return null;
+        if (lin.trellis == 0 or lin.slice_rows == 0) return null;
+        const rest = name[prefix.len..];
+        const dot = std.mem.indexOfScalar(u8, rest, '.') orelse return null;
+        const global_sl = std.fmt.parseInt(usize, rest[0..dot], 10) catch return null;
+        const loc_slices: usize = lin.n_slices;
+        const sl_off: usize = @as(usize, self.tp.rank) * loc_slices;
+        if (global_sl < sl_off or global_sl >= sl_off + loc_slices) return null;
+        const local_sl = global_sl - sl_off;
+        const suf = rest[dot + 1 ..];
+        const sr: usize = lin.slice_rows;
+        const dim: usize = self.cfg.dim;
+        const sl_trellis_bytes: usize = (dim / 16) * (sr / 16) * (@as(usize, lin.k_bits) * 16) * 2;
+        if (std.mem.eql(u8, suf, "trellis")) return .{ .exl3_slice_copy = .{ .ptr = lin, .dst = lin.trellis + local_sl * sl_trellis_bytes } };
+        if (std.mem.eql(u8, suf, "suh")) return .{ .exl3_slice_copy = .{ .ptr = lin, .dst = lin.suh + local_sl * dim * 2 } };
+        if (std.mem.eql(u8, suf, "svh")) return .{ .exl3_slice_copy = .{ .ptr = lin, .dst = lin.svh + local_sl * sr * 2 } };
+        if (std.mem.eql(u8, suf, "mul1")) return .{ .exl3_mul1 = lin };
+        return null;
+    }
+
+    pub fn resolveTarget(self: *Engine, name: []const u8) ?types.Target {
+        if (std.mem.eql(u8, name, "tok_embeddings.weight")) return .{ .alloc_into = .{ .ptr = &self.tok_embeddings, .rule = .row_slice } };
+        if (std.mem.eql(u8, name, "tok_embeddings.weight_scale")) return .{ .alloc_into = .{ .ptr = &self.embed_mxfp8_scale, .rule = .row_slice } };
+        if (self.resolveSlicedExl3Target(&self.embed_exl3, "tok_embeddings.slice.", name)) |t| return t;
+        if (std.mem.eql(u8, name, "wide_residual_readout.read_logit")) return .{ .alloc_into = .{ .ptr = &self.readout_logit } };
+        if (std.mem.eql(u8, name, "norm.weight")) return .{ .alloc_into = .{ .ptr = &self.final_norm } };
+        if (self.resolveSlicedExl3Target(&self.lm_head, "output.slice.", name)) |t| return t;
+        if (types.resolveLinearSuffix(name, "output", &self.lm_head, .row_slice)) |t| return t;
+        if (std.mem.eql(u8, name, "output_draft.weight")) return .{ .alloc_into = .{ .ptr = &self.draft_lm_w } };
+        if (std.mem.eql(u8, name, "output_draft.weight_scale")) return .{ .alloc_into = .{ .ptr = &self.draft_lm_scale } };
+        if (std.mem.eql(u8, name, "output_draft.token_ids")) return .{ .alloc_into = .{ .ptr = &self.draft_lm_ids, .rows_out = &self.draft_lm_rows } };
+        if (std.mem.startsWith(u8, name, "mtp")) {
+            if (!self.mtp_enabled) return null;
+            return mtp_mod.resolveMtpTarget(&self.mtp, &self.cfg, self.tp, name);
+        }
+
+        if (!std.mem.startsWith(u8, name, "layers.")) return null;
+        const rest = name["layers.".len..];
+        const dot = std.mem.indexOfScalar(u8, rest, '.') orelse return null;
+        const ckpt_idx = std.fmt.parseInt(usize, rest[0..dot], 10) catch return null;
+        const l = self.findLayerByCkpt(ckpt_idx) orelse return null;
+        return types.resolveLayerTarget(&self.cfg, self.tp, l, rest[dot + 1 ..]);
+    }
+
+    pub fn profBegin(self: *Engine) u64 {
+        if (!self.prof.active) return 0;
+        self.cuda.syncStream(self.stream) catch {};
+        return monotonicNs();
+    }
+
+    pub fn profEnd(self: *Engine, acc: *u64, t0: u64) void {
+        if (!self.prof.active or t0 == 0) return;
+        self.cuda.syncStream(self.stream) catch {};
+        acc.* += monotonicNs() -| t0;
+    }
+
+    pub fn recordBatch(self: *Engine, n_seqs: i32, steps_per_seq: i32, write_snaps: bool, compute_logits: bool, fused_argmax: bool) !void {
+        if (write_snaps and (n_seqs < 1 or steps_per_seq < 1 or
+            @as(i64, n_seqs) * steps_per_seq > tp_plan.max_verify_rows)) return error.VerifyBatchTooLarge;
+        const B: i32 = n_seqs * steps_per_seq;
+        const dim: i32 = @intCast(self.cfg.dim);
+        if (!self.tp.isDistributed() and self.embed_kind == .none) {
+            var p_emb = self.tok_embeddings;
+            var p_st = self.streams;
+            var p_tids = self.d_token_ids;
+            var pb = B;
+            var nres: i32 = @intCast(self.cfg.wide_residual.num_residuals);
+            var d = dim;
+            var args = [_]?*anyopaque{ &p_emb, &p_st, &p_tids, &pb, &nres, &d };
+            try self.cuda.launchOn(self.stream, self.k.embed_init_batch, .{ (self.cfg.dim + 255) / 256, @intCast(B), 1 }, .{ 256, 1, 1 }, 0, &args);
+        } else {
+            var p_nb = self.norm_buf;
+            var p_tids = self.d_token_ids;
+            var pb = B;
+            var d = dim;
+            var pvoff: i32 = @intCast(self.tp.vocabOffset(&self.cfg));
+            var plv: i32 = @intCast(self.tp.localVocab(&self.cfg));
+            switch (self.embed_kind) {
+                .mxfp8 => {
+                    var p_w = self.tok_embeddings;
+                    var p_sc = self.embed_mxfp8_scale;
+                    var l_args = [_]?*anyopaque{ &p_w, &p_sc, &p_tids, &p_nb, &pb, &d, &pvoff, &plv };
+                    try self.cuda.launchOn(self.stream, self.k.embed_lookup_vp_mxfp8, .{ (self.cfg.dim + 255) / 256, @intCast(B), 1 }, .{ 256, 1, 1 }, 0, &l_args);
+                },
+                .exl3 => {
+                    var pt = self.embed_exl3.trellis;
+                    var psu = self.embed_exl3.suh;
+                    var psv = self.embed_exl3.svh;
+                    var psr: i32 = @intCast(self.embed_exl3.slice_rows);
+                    var l_args = [_]?*anyopaque{ &pt, &psu, &psv, &p_tids, &p_nb, &pb, &d, &pvoff, &plv, &psr };
+                    try self.cuda.launchOn(self.stream, self.k.embed_lookup_vp_exl3_k8, .{ self.cfg.dim / 128, @intCast(B), 1 }, .{ 32, 1, 1 }, 0, &l_args);
+                },
+                else => {
+                    var p_emb = self.tok_embeddings;
+                    var l_args = [_]?*anyopaque{ &p_emb, &p_nb, &p_tids, &pb, &d, &pvoff, &plv };
+                    try self.cuda.launchOn(self.stream, self.k.embed_lookup_vp_bf16, .{ (self.cfg.dim + 255) / 256, @intCast(B), 1 }, .{ 256, 1, 1 }, 0, &l_args);
+                },
+            }
+            if (self.tp.isDistributed()) {
+                try self.comm.allReduceSumBf16(&self.cuda, self.stream, self.norm_buf, @as(usize, @intCast(B)) * self.cfg.dim);
+            }
+            var p_st = self.streams;
+            var nres: i32 = @intCast(self.cfg.wide_residual.num_residuals);
+            var s_args = [_]?*anyopaque{ &p_nb, &p_st, &pb, &nres, &d };
+            try self.cuda.launchOn(self.stream, self.k.streams_from_bf16, .{ (self.cfg.dim + 255) / 256, @intCast(B), 1 }, .{ 256, 1, 1 }, 0, &s_args);
+        }
+
+        var moe_idx: i32 = 0;
+        // Only defer a write if its very next consumer is the fused dual read.
+        const fuse_dual = self.is_prefill and B >= 32 and dim == 5632 and
+            self.cfg.wide_residual.num_residuals == 3;
+        var pending: ?WideConnWeights = null;
+        var pending_sum = false;
+        for (self.layers, 0..) |*l, li| {
+            const has_mixer = (l.spec.mixer != null);
+            const has_ffn = (l.spec.ffn != null);
+            if (pending) |conn| {
+                try types.wideWriteDualNorm(self, pending_sum, conn, l.moe.shortcut_read_logit, l.moe.shortcut_pre_norm, self.shortcut_buf, l.attn_conn.read_logit, l.attn_norm, self.norm_buf, B);
+                pending = null;
+            } else if (l.spec.ffn == .moe and has_mixer) {
+                try types.wideReadDualNorm(self, l.moe.shortcut_read_logit, l.moe.shortcut_pre_norm, self.shortcut_buf, l.attn_conn.read_logit, l.attn_norm, self.norm_buf, B);
+            } else {
+                if (l.spec.ffn == .moe) try types.wideReadNorm(self, l.moe.shortcut_read_logit, l.moe.shortcut_pre_norm, self.shortcut_buf, B);
+                if (has_mixer) try types.wideReadNorm(self, l.attn_conn.read_logit, l.attn_norm, self.norm_buf, B);
+            }
+            // The branch forks after the previous fused read and joins before all-reduce.
+            const overlap = self.options.overlap != 0 and self.is_prefill and B >= 64 and
+                !write_snaps and !compute_logits and has_mixer and l.spec.ffn == .moe and
+                l.moe.w1_is_exl3 and l.moe.w1_k_bits == 3 and l.moe.w2_is_exl3;
+            self.route_layer = l.spec.ckpt_index;
+            errdefer if (overlap) self.cuda.syncStream(self.branch.stream) catch {};
+            if (overlap) try types.beginRouted(self, &l.moe, B, dim);
+            if (l.spec.mixer) |mixer| {
+                const fuse_conn: ?WideConnWeights = if (!has_ffn) l.attn_conn else null;
+                const fused_ww = switch (mixer) {
+                    .gdp => try self.recordGdp(l, n_seqs, steps_per_seq, dim, write_snaps, fuse_conn),
+                    .sparse_mqa => try self.recordSparseMqa(l, B, dim, fuse_conn, n_seqs == 1),
+                    else => false,
+                };
+                if (has_ffn) {
+                    try types.wideWriteReadNorm(self, self.mixer_out, l.attn_conn, l.ffn_conn.read_logit, l.ffn_norm, self.ffn_in, B);
+                } else if (!fused_ww) {
+                    try types.wideWrite(self, self.mixer_out, l.attn_conn, B);
+                }
+            }
+            if (l.spec.ffn) |ffn| {
+                if (!has_mixer) try types.wideReadNorm(self, l.ffn_conn.read_logit, l.ffn_norm, self.ffn_in, B);
+                const combine_next = fuse_dual and li + 1 < self.layers.len and
+                    self.layers[li + 1].spec.mixer != null and self.layers[li + 1].spec.ffn == .moe;
+                var ffn_fused_ww = false;
+                switch (ffn) {
+                    .dense_ffn => {
+                        const inter: i32 = @intCast(self.tp.localDenseHidden(&self.cfg));
+                        try types.gemmW1Activated(self, l.dense_ffn.w1, self.ffn_in, self.dense_inter, B, inter, dim);
+                        try types.gemmFp8(self, l.dense_ffn.w2, self.dense_inter, self.ffn_out, B, dim, inter);
+                        if (self.tp.isDistributed()) {
+                            ffn_fused_ww = try self.comm.tryRoceAllReduceWideWriteBf16(
+                                &self.cuda,
+                                self.stream,
+                                self.ffn_out,
+                                self.streams,
+                                l.ffn_conn.write_logit,
+                                l.ffn_conn.retention_logit,
+                                B,
+                                @intCast(self.cfg.wide_residual.num_residuals),
+                                dim,
+                                self.cfg.wide_residual.max_forget,
+                            );
+                            if (!ffn_fused_ww) {
+                                const t_ar20 = self.profBegin();
+                                try self.comm.allReduceSumBf16(&self.cuda, self.stream, self.ffn_out, @as(usize, @intCast(B)) * self.cfg.dim);
+                                self.profEnd(&self.prof.nccl_ar2_ns, t_ar20);
+                            }
+                        }
+                    },
+                    .moe => {
+                        if (self.is_prefill and B >= 8 and self.w1_hessians != 0) self.cur_moe_idx = moe_idx;
+                        defer self.cur_moe_idx = -1;
+                        try types.finishMoe(self, &l.moe, B, dim, overlap, combine_next);
+                        moe_idx += 1;
+                    },
+                    else => {},
+                }
+                if (!ffn_fused_ww) {
+                    if (combine_next) {
+                        pending_sum = ffn == .moe;
+                        pending = l.ffn_conn;
+                    } else {
+                        try types.wideWrite(self, self.ffn_out, l.ffn_conn, B);
+                    }
+                }
+            }
+        }
+
+        // Always compute final readout + norm into norm_buf [B, dim] (needed for MTP hidden states).
+        try types.wideReadNorm(self, self.readout_logit, self.final_norm, self.norm_buf, B);
+        if (write_snaps) {
+            try self.cuda.dtodAsync(self.mtp.verify_base_h, self.norm_buf, @as(usize, @intCast(B)) * self.cfg.dim * 2, self.stream);
+        }
+        if (!compute_logits) return;
+
+        if (fused_argmax) {
+            try mtp_mod.launchFusedLmHeadArgmax(self, self.norm_buf, self.argmax_buf, B);
+        } else {
+            try types.launchLmHeadFullLogits(self, self.norm_buf, self.logits_buf, B);
+        }
+    }
+
+    fn recordGdp(self: *Engine, l: *const LayerWeights, n_seqs: i32, steps_per_seq: i32, dim: i32, write_snaps: bool, fuse_ww: ?WideConnWeights) !bool {
+        const B: i32 = n_seqs * steps_per_seq;
+        const g = &l.gdp;
+        const gp = &self.gdp_pools[l.gdp_pool_idx];
+        const sn: ?*const mtp_mod.GdpSnaps = if (write_snaps) &self.mtp.snaps[l.gdp_pool_idx] else null;
+        const loc_gdp_qk: u32 = self.tp.localGdpQkHeads(&self.cfg);
+        const loc_gdp_v: u32 = self.tp.localGdpVHeads(&self.cfg);
+        const q_dim: i32 = @intCast(loc_gdp_qk * self.cfg.gdp.qk_head_dim);
+        const k_dim: i32 = q_dim * @as(i32, @intCast(self.cfg.gdp.num_householder));
+        const v_dim: i32 = @intCast(loc_gdp_v * self.cfg.gdp.v_head_dim * self.cfg.gdp.num_householder);
+        const o_dim: i32 = @intCast(loc_gdp_v * self.cfg.gdp.v_head_dim);
+        const nh: i32 = @intCast(loc_gdp_v);
+        const nb: i32 = nh * @as(i32, @intCast(self.cfg.gdp.num_householder));
+
+        try types.gemmFp8(self, g.wq, self.norm_buf, self.gdp_q, B, q_dim, dim);
+        try types.gemmFp8Reuse(self, g.wk, self.norm_buf, self.gdp_k, B, k_dim, dim);
+        try types.gemmFp8Reuse(self, g.wv, self.norm_buf, self.gdp_v, B, v_dim, dim);
+        try types.gemmFp8Reuse(self, g.wo_gate, self.norm_buf, self.gdp_gate, B, o_dim, dim);
+        try types.gemmBf16(self, g.w_decay, self.norm_buf, self.gdp_decay_logit, B, nh, dim);
+        try types.gemmBf16(self, g.w_beta, self.norm_buf, self.gdp_beta_logit, B, nb, dim);
+        if (n_seqs == 1 and steps_per_seq >= 32 and !write_snaps) {
+            const t_gdp0 = self.profBegin();
+            const gy_m: u32 = @intCast(@divTrunc(B + 7, 8));
+            {
+                var px = self.gdp_q;
+                var pst = gp.q_conv_pool;
+                var pw = g.q_conv1d;
+                var po = self.gdp_q_c;
+                var psl = self.d_seq_slots;
+                var pB = B;
+                var pc = q_dim;
+                var a1 = [_]?*anyopaque{ &px, &pst, &pw, &po, &psl, &pB, &pc };
+                try self.cuda.launchOn(self.stream, self.k.gdp_conv1d_silu_prefill, .{ @intCast(@divTrunc(q_dim + 255, 256)), gy_m, 1 }, .{ 256, 1, 1 }, 0, &a1);
+                var a2 = [_]?*anyopaque{ &px, &pst, &psl, &pB, &pc };
+                try self.cuda.launchOn(self.stream, self.k.gdp_conv1d_save_state, .{ @intCast(@divTrunc(q_dim + 255, 256)), 1, 1 }, .{ 256, 1, 1 }, 0, &a2);
+            }
+            {
+                var px = self.gdp_k;
+                var pst = gp.k_conv_pool;
+                var pw = g.k_conv1d;
+                var po = self.gdp_k_c;
+                var psl = self.d_seq_slots;
+                var pB = B;
+                var pc = k_dim;
+                var a1 = [_]?*anyopaque{ &px, &pst, &pw, &po, &psl, &pB, &pc };
+                try self.cuda.launchOn(self.stream, self.k.gdp_conv1d_silu_prefill, .{ @intCast(@divTrunc(k_dim + 255, 256)), gy_m, 1 }, .{ 256, 1, 1 }, 0, &a1);
+                var a2 = [_]?*anyopaque{ &px, &pst, &psl, &pB, &pc };
+                try self.cuda.launchOn(self.stream, self.k.gdp_conv1d_save_state, .{ @intCast(@divTrunc(k_dim + 255, 256)), 1, 1 }, .{ 256, 1, 1 }, 0, &a2);
+            }
+            {
+                var px = self.gdp_v;
+                var pst = gp.v_conv_pool;
+                var pw = g.v_conv1d;
+                var po = self.gdp_v_c;
+                var psl = self.d_seq_slots;
+                var pB = B;
+                var pc = v_dim;
+                var a1 = [_]?*anyopaque{ &px, &pst, &pw, &po, &psl, &pB, &pc };
+                try self.cuda.launchOn(self.stream, self.k.gdp_conv1d_silu_prefill, .{ @intCast(@divTrunc(v_dim + 255, 256)), gy_m, 1 }, .{ 256, 1, 1 }, 0, &a1);
+                var a2 = [_]?*anyopaque{ &px, &pst, &psl, &pB, &pc };
+                try self.cuda.launchOn(self.stream, self.k.gdp_conv1d_save_state, .{ @intCast(@divTrunc(v_dim + 255, 256)), 1, 1 }, .{ 256, 1, 1 }, 0, &a2);
+            }
+            {
+                var pdl = self.gdp_decay_logit;
+                var pal = g.a_log;
+                var pdtb = g.dt_bias;
+                var pgo = self.gdp_g;
+                var pB = B;
+                var pnh = nh;
+                var plb: f32 = self.cfg.gdp.decay_lower_bound;
+                var args = [_]?*anyopaque{ &pdl, &pal, &pdtb, &pgo, &pB, &pnh, &plb };
+                const tot: u32 = @intCast(@as(usize, @intCast(B)) * @as(usize, @intCast(nh)));
+                try self.cuda.launchOn(self.stream, self.k.gdp_log_decay_batch, .{ (tot + 255) / 256, 1, 1 }, .{ 256, 1, 1 }, 0, &args);
+            }
+            {
+                var ps = gp.s_pool;
+                var pq = self.gdp_q_c;
+                var pk = self.gdp_k_c;
+                var pv = self.gdp_v_c;
+                var pg = self.gdp_g;
+                var pbet = self.gdp_beta_logit;
+                var po = self.gdp_out;
+                var psl = self.d_seq_slots;
+                var pm = B;
+                var pnh = nh;
+                var args = [_]?*anyopaque{ &ps, &pq, &pk, &pv, &pg, &pbet, &po, &psl, &pm, &pnh };
+                try self.cuda.launchOn(self.stream, self.k.gdp_prefill_recur, .{ loc_gdp_qk * 2, 1, 1 }, .{ 256, 1, 1 }, 0, &args);
+            }
+            {
+                var px = self.gdp_out;
+                var pg = self.gdp_gate;
+                var pw = g.o_norm;
+                var po = self.gdp_norm_out;
+                var pB = B;
+                var png = nh;
+                var pgs: i32 = @intCast(self.cfg.gdp.v_head_dim);
+                var peps: f32 = self.cfg.norm_eps;
+                var args = [_]?*anyopaque{ &px, &pg, &pw, &po, &pB, &png, &pgs, &peps };
+                try self.cuda.launchOn(self.stream, self.k.gdp_gated_rms_norm_batch, .{ @intCast(nh), @intCast(B), 1 }, .{ 64, 1, 1 }, (64 + 64) * 4, &args);
+            }
+            self.profEnd(&self.prof.gdp_core_ns, t_gdp0);
+        } else {
+            var ps = gp.s_pool;
+            var pqc = gp.q_conv_pool;
+            var pkc = gp.k_conv_pool;
+            var pvc = gp.v_conv_pool;
+            var pss: CUdeviceptr = if (sn) |s| s.s_snaps else 0;
+            var pqs: CUdeviceptr = if (sn) |s| s.q_conv_snaps else 0;
+            var pks: CUdeviceptr = if (sn) |s| s.k_conv_snaps else 0;
+            var pvs: CUdeviceptr = if (sn) |s| s.v_conv_snaps else 0;
+            var pq = self.gdp_q;
+            var pk = self.gdp_k;
+            var pv = self.gdp_v;
+            var pgate = self.gdp_gate;
+            var pdec = self.gdp_decay_logit;
+            var pbet = self.gdp_beta_logit;
+            var pqcw = g.q_conv1d;
+            var pkcw = g.k_conv1d;
+            var pvcw = g.v_conv1d;
+            var palog = g.a_log;
+            var pdtb = g.dt_bias;
+            var ponw = g.o_norm;
+            var po = self.gdp_norm_out;
+            var psl = self.d_seq_slots;
+            var pns = n_seqs;
+            var pst = steps_per_seq;
+            var pnh = nh;
+            var peps: f32 = self.cfg.norm_eps;
+            var plb: f32 = self.cfg.gdp.decay_lower_bound;
+            var psib: i32 = if (self.verify_sib_last) 1 else 0;
+            var args = [_]?*anyopaque{ &ps, &pqc, &pkc, &pvc, &pss, &pqs, &pks, &pvs, &pq, &pk, &pv, &pgate, &pdec, &pbet, &pqcw, &pkcw, &pvcw, &palog, &pdtb, &ponw, &po, &psl, &pns, &pst, &pnh, &peps, &plb, &psib };
+            try self.cuda.launchOn(self.stream, self.k.gdp_chain_fused, .{ loc_gdp_qk, @intCast(n_seqs), 1 }, .{ 512, 1, 1 }, 0, &args);
+        }
+        try types.gemmFp8(self, g.wo, self.gdp_norm_out, self.mixer_out, B, dim, o_dim);
+        if (self.tp.isDistributed()) {
+            if (fuse_ww) |conn| {
+                if (try self.comm.tryRoceAllReduceWideWriteBf16(
+                    &self.cuda,
+                    self.stream,
+                    self.mixer_out,
+                    self.streams,
+                    conn.write_logit,
+                    conn.retention_logit,
+                    B,
+                    @intCast(self.cfg.wide_residual.num_residuals),
+                    dim,
+                    self.cfg.wide_residual.max_forget,
+                )) return true;
+            }
+            const t_ar10 = self.profBegin();
+            try self.comm.allReduceSumBf16(&self.cuda, self.stream, self.mixer_out, @as(usize, @intCast(B)) * self.cfg.dim);
+            self.profEnd(&self.prof.nccl_ar1_ns, t_ar10);
+        }
+        return false;
+    }
+
+    fn recordSparseMqa(self: *Engine, l: *const LayerWeights, B: i32, dim: i32, fuse_ww: ?WideConnWeights, single_slot: bool) !bool {
+        const m = &l.mqa;
+        const mp = &self.mqa_pools[l.mqa_pool_idx];
+        const loc_mqa_h: u32 = self.tp.localMqaHeads(&self.cfg);
+        const q_total: i32 = @intCast(loc_mqa_h * self.cfg.head_dim);
+        const hd: i32 = @intCast(self.cfg.head_dim);
+        try types.gemmFp8(self, m.wq, self.norm_buf, self.mqa_q, B, q_total, dim);
+        try types.gemmFp8Reuse(self, m.wk, self.norm_buf, self.mqa_k, B, hd, dim);
+        try types.gemmFp8Reuse(self, m.wv, self.norm_buf, self.mqa_v, B, hd, dim);
+        const use_dsa = self.dsa_indexer_enabled;
+        const run_topk = use_dsa and !self.prefill_skip_dsa_topk;
+        if (use_dsa) {
+            const t_dsa0 = self.profBegin();
+            try types.recordDsaKvAndIndexer(
+                self,
+                &m.indexer,
+                mp,
+                self.norm_buf,
+                self.mqa_k,
+                self.mqa_v,
+                self.d_slot_ids,
+                self.d_positions,
+                B,
+                dim,
+                hd,
+                run_topk,
+                single_slot,
+            );
+            self.profEnd(&self.prof.dsa_idx_ns, t_dsa0);
+        } else {
+            var pk = self.mqa_k;
+            var pv = self.mqa_v;
+            var pkc = mp.k_pool;
+            var pks = mp.ks_pool;
+            var pvc = mp.v_pool;
+            var pvs = mp.vs_pool;
+            var psl = self.d_slot_ids;
+            var ppos = self.d_positions;
+            var pB = B;
+            var pms: i32 = @intCast(self.max_seq);
+            var phd = hd;
+            var args = [_]?*anyopaque{ &pk, &pv, &pkc, &pks, &pvc, &pvs, &psl, &ppos, &pB, &pms, &phd };
+            try self.cuda.launchOn(self.stream, self.k.kv_write_fp8_batch, .{ @intCast(B), 1, 1 }, .{ 256, 1, 1 }, 0, &args);
+        }
+        {
+            const t_mqa0 = self.profBegin();
+            var pq = self.mqa_q;
+            var pkc = mp.k_pool;
+            var pks = mp.ks_pool;
+            var pvc = mp.v_pool;
+            var pvs = mp.vs_pool;
+            var ptki: CUdeviceptr = if (run_topk) self.dsa_topk_idx else 0;
+            var po = self.mqa_out;
+            var psl = self.d_slot_ids;
+            var ppos = self.d_positions;
+            var pB = B;
+            var pms: i32 = @intCast(self.max_seq);
+            var pnh: i32 = @intCast(loc_mqa_h);
+            var phd = hd;
+            var ptk: i32 = @intCast(self.cfg.dsa.topk);
+            var pscale: f32 = 1.0 / @sqrt(@as(f32, @floatFromInt(self.cfg.head_dim)));
+            if (B >= 32 and !run_topk and loc_mqa_h == 16 and self.cfg.head_dim == 256) {
+                var args = [_]?*anyopaque{ &pq, &pkc, &pks, &pvc, &pvs, &po, &psl, &ppos, &pB, &pms, &pnh, &ptk, &pscale };
+                try self.cuda.launchOn(self.stream, self.k.sparse_mqa_fp8_tc, .{ @intCast(@divTrunc(B + 1, 2)), 1, 1 }, .{ 128, 1, 1 }, 0, &args);
+            } else if (B >= 32 and run_topk and self.options.producers != 0 and !self.verify_sib_last and loc_mqa_h == 16 and self.cfg.head_dim == 256) {
+                var args = [_]?*anyopaque{ &pq, &pkc, &pks, &pvc, &pvs, &ptki, &po, &psl, &ppos, &pB, &pms, &pnh, &ptk, &pscale };
+                const kernel = switch (self.options.producers) {
+                    1 => self.k.sparse_mqa_fp8_tc_indexed_single,
+                    2 => self.k.sparse_mqa_fp8_tc_indexed_pair,
+                    else => self.k.sparse_mqa_fp8_tc_indexed,
+                };
+                try self.cuda.launchOn(self.stream, kernel, .{ @intCast(B), 1, 1 }, .{ 128, 1, 1 }, 0, &args);
+            } else {
+                var psib: i32 = if (self.verify_sib_last) 1 else 0;
+                var args = [_]?*anyopaque{ &pq, &pkc, &pks, &pvc, &pvs, &ptki, &po, &psl, &ppos, &pB, &pms, &pnh, &phd, &ptk, &pscale, &psib };
+                if (self.is_prefill and B >= 32 and run_topk and !self.verify_sib_last and loc_mqa_h == 16 and self.cfg.head_dim == 256) {
+                    try self.cuda.launchOn(self.stream, self.k.mqa_strict_quad, .{ 1, @intCast(B), 1 }, .{ 128, 1, 1 }, 0, &args);
+                } else {
+                    if (!self.is_prefill and B <= 8 and hd == 256) {
+                        try self.cuda.launchOn(self.stream, self.k.mqa_decode, .{ loc_mqa_h, @intCast(B), 1 }, .{ 32, 1, 1 }, 0, &args);
+                    } else {
+                        try self.cuda.launchOn(self.stream, self.k.sparse_mqa_fp8_tiled, .{ (loc_mqa_h + 7) / 8, @intCast(B), 1 }, .{ 256, 1, 1 }, 0, &args);
+                    }
+                }
+            }
+            self.profEnd(&self.prof.mqa_attn_ns, t_mqa0);
+        }
+        try types.gemmFp8(self, m.wo, self.mqa_out, self.mixer_out, B, dim, q_total);
+        if (self.tp.isDistributed()) {
+            if (fuse_ww) |conn| {
+                if (try self.comm.tryRoceAllReduceWideWriteBf16(
+                    &self.cuda,
+                    self.stream,
+                    self.mixer_out,
+                    self.streams,
+                    conn.write_logit,
+                    conn.retention_logit,
+                    B,
+                    @intCast(self.cfg.wide_residual.num_residuals),
+                    dim,
+                    self.cfg.wide_residual.max_forget,
+                )) return true;
+            }
+            const t_ar1m = self.profBegin();
+            try self.comm.allReduceSumBf16(&self.cuda, self.stream, self.mixer_out, @as(usize, @intCast(B)) * self.cfg.dim);
+            self.profEnd(&self.prof.nccl_ar1_ns, t_ar1m);
+        }
+        return false;
+    }
+
+    pub fn recordMoeWeights(self: *Engine, m: *const types.MoeWeights, B: i32, dim: i32) !void {
+        return types.recordMoeWeights(self, m, B, dim);
+    }
+
+    pub fn dumpW1Hessians(self: *Engine, io: std.Io) !usize {
+        const dir = self.w1_hessian_dir orelse return 0;
+        if (self.w1_hessians == 0) return 0;
+        if (self.hessian_failed) return error.InvalidHessianCollection;
+        try cuda_api.check(self.cuda.cuCtxSetCurrent(self.cuda.ctx));
+        try self.cuda.syncStream(self.stream);
+        try self.comm.checkRoceHealth();
+        const latent: usize = self.cfg.moe.expert_latent_dim;
+        const h_bytes: usize = latent * latent * 4;
+        const host = try self.a.alloc(u8, h_bytes);
+        defer self.a.free(host);
+
+        var written: usize = 0;
+        var moe_idx: usize = 0;
+        var pbuf: [256]u8 = undefined;
+        var meta_list: std.ArrayList(u8) = .empty;
+        defer meta_list.deinit(self.a);
+        try meta_list.appendSlice(self.a, "{\"latent_dim\":");
+        {
+            var nb: [32]u8 = undefined;
+            try meta_list.appendSlice(self.a, try std.fmt.bufPrint(&nb, "{d},\"tokens\":{d},\"layers\":[", .{ latent, self.w1_hessian_tokens }));
+        }
+        for (self.layers) |l| {
+            if (l.spec.ffn != .moe) continue;
+            try self.cuda.dtoh(host, self.w1_hessians + moe_idx * h_bytes);
+            const path = try std.fmt.bufPrint(&pbuf, "{s}/layer_{d}.f32", .{ dir, l.spec.ckpt_index });
+            try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = host });
+            if (written > 0) try meta_list.append(self.a, ',');
+            var lb: [32]u8 = undefined;
+            try meta_list.appendSlice(self.a, try std.fmt.bufPrint(&lb, "{d}", .{l.spec.ckpt_index}));
+            moe_idx += 1;
+            written += 1;
+        }
+        if (self.mtp_enabled and moe_idx < 37) {
+            try self.cuda.dtoh(host, self.w1_hessians + 36 * h_bytes);
+            const path = try std.fmt.bufPrint(&pbuf, "{s}/mtp_0.f32", .{dir});
+            try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = host });
+            written += 1;
+        }
+        try meta_list.appendSlice(self.a, "]}\n");
+        const mpath = try std.fmt.bufPrint(&pbuf, "{s}/meta.json", .{dir});
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = mpath, .data = meta_list.items });
+        return written;
+    }
+
+    pub fn forwardPrefill(
+        self: *Engine,
+        slot: usize,
+        tokens: []const u32,
+        temperature: f32,
+        top_p: f32,
+        rng: ?*std.Random.DefaultPrng,
+    ) !u32 {
+        return self.forwardPrefillFrom(slot, tokens, 0, .none, temperature, top_p, 0.0, rng);
+    }
+
+    pub fn forwardPrefillFrom(
+        self: *Engine,
+        slot: usize,
+        tokens: []const u32,
+        start_pos: usize,
+        match_kind: prefix_mod.MatchKind,
+        temperature: f32,
+        top_p: f32,
+        min_p: f32,
+        rng: ?*std.Random.DefaultPrng,
+    ) !u32 {
+        return self.prefillPiece(slot, tokens, start_pos, match_kind, temperature, top_p, min_p, rng, false);
+    }
+
+    pub fn prefillPiece(
+        self: *Engine,
+        slot: usize,
+        tokens: []const u32,
+        start_pos: usize,
+        match_kind: prefix_mod.MatchKind,
+        temperature: f32,
+        top_p: f32,
+        min_p: f32,
+        rng: ?*std.Random.DefaultPrng,
+        partial: bool,
+    ) !u32 {
+        if (tokens.len == 0 or start_pos > tokens.len or slot >= self.num_slots or tokens.len > self.max_seq or
+            (start_pos == 0) != (match_kind == .none) or
+            (start_pos == tokens.len and (partial or match_kind != .snap or !self.prefix.exact_prompt))) return error.BadPrefix;
+        const use_sample = (!partial and temperature > 0.0 and rng != null);
+        const seed: u64 = if (use_sample) rng.?.random().int(u64) else 0;
+        if (self.tp.isDistributed() and self.tp.rank == 0) {
+            const flags: u8 = (if (partial) @as(u8, 0x40) else 0) | @as(u8, @backingInt(match_kind)) | (if (use_sample) @as(u8, 0x80) else 0);
+            try self.comm.sendCtrl(.{
+                .op = @backingInt(tp_comm.CtrlOp.prefill_from),
+                .flags = flags,
+                .slot = @intCast(slot),
+                .count = @intCast(tokens.len),
+                .start_pos = @intCast(start_pos),
+                .temp = temperature,
+                .top_p = top_p,
+                .min_p = min_p,
+                .seed0 = seed,
+                .seed1 = if (partial) 0 else prefix_mod.prefixTag(tokens, start_pos),
+            }, std.mem.sliceAsBytes(tokens[start_pos..]));
+        }
+        return self.execPrefillFrom(slot, tokens, start_pos, match_kind, temperature, top_p, min_p, use_sample, seed, partial);
+    }
+
+    fn execPrefillFrom(
+        self: *Engine,
+        slot: usize,
+        tokens: []const u32,
+        start_pos: usize,
+        match_kind: prefix_mod.MatchKind,
+        temperature: f32,
+        top_p: f32,
+        min_p: f32,
+        use_sample: bool,
+        seed: u64,
+        partial: bool,
+    ) !u32 {
+        const dim_bytes: usize = self.cfg.dim * 2;
+        self.is_prefill = true;
+        defer self.is_prefill = false;
+        var collected: usize = 0;
+        errdefer if (self.w1_hessians != 0) {
+            self.hessian_failed = true;
+        };
+        errdefer self.prefix.invalidateSlot(slot);
+        if (tokens.len == 0 or start_pos > tokens.len) return error.BadPrefix;
+        if (start_pos == tokens.len) {
+            const sp = &self.prefix.slots[slot];
+            if (partial or match_kind != .snap or !self.prefix.exact_prompt or !sp.snap_valid or
+                !std.mem.eql(u32, sp.snap_tokens.items, tokens)) return error.BadPrefix;
+            const sh = try self.prefix.restorePromptSnap(self, slot, start_pos);
+            if (self.mtp_enabled) try self.cuda.dtodAsync(self.mtp.slot_base_h + slot * dim_bytes, sh, dim_bytes, self.stream);
+            try self.prefix.setLivePrompt(self.a, slot, tokens);
+            return self.finishPrompt(sh, temperature, top_p, min_p, use_sample, seed);
+        }
+        if (match_kind == .none or start_pos == 0) {
+            try self.resetSlot(slot);
+            self.prefix.invalidateSlot(slot);
+        } else if (match_kind == .snap) {
+            const sh = try self.prefix.restorePromptSnap(self, slot, start_pos);
+            if (self.mtp_enabled) try self.cuda.dtodAsync(self.mtp.prev_chunk_h, sh, dim_bytes, self.stream);
+        } else if (match_kind == .live) {
+            if (self.mtp_enabled) try self.cuda.dtodAsync(self.mtp.prev_chunk_h, self.mtp.slot_base_h + slot * dim_bytes, dim_bytes, self.stream);
+        }
+
+        const slot_prefix = &self.prefix.slots[slot];
+        slot_prefix.discardAfter(start_pos);
+        slot_prefix.snap_valid = false;
+        const grid = slot_prefix.points.len > 0;
+        const tail = if (grid and !partial) prefix_mod.beforeThinkEnd(tokens) else 0;
+        var off: usize = if (match_kind == .none) 0 else start_pos;
+        var last_tok: u32 = 0;
+        var h_tids: [MAX_PREFILL_CHUNK]i32 = undefined;
+        var h_slots: [MAX_PREFILL_CHUNK]i32 = undefined;
+        var h_pos: [MAX_PREFILL_CHUNK]i32 = undefined;
+        const seq_slot = [_]i32{@intCast(slot)};
+        try self.cuda.htodAsync(self.d_seq_slots, std.mem.sliceAsBytes(&seq_slot), self.stream);
+
+        while (off < tokens.len) {
+            const n = prefix_mod.nextCount(off, tokens.len, self.prefill_chunk, tail, grid);
+            self.dsa_start = off;
+            const is_last = (off + n == tokens.len);
+            for (0..n) |i| {
+                h_tids[i] = @intCast(tokens[off + i]);
+                h_slots[i] = @intCast(slot);
+                h_pos[i] = @intCast(off + i);
+            }
+            try self.cuda.htodAsync(self.d_token_ids, std.mem.sliceAsBytes(h_tids[0..n]), self.stream);
+            try self.cuda.htodAsync(self.d_slot_ids, std.mem.sliceAsBytes(h_slots[0..n]), self.stream);
+            try self.cuda.htodAsync(self.d_positions, std.mem.sliceAsBytes(h_pos[0..n]), self.stream);
+            self.prefill_skip_dsa_topk = (off + n <= self.cfg.dsa.topk);
+            defer self.prefill_skip_dsa_topk = false;
+            if (self.w1_hessians != 0 and n >= 8) collected += n;
+            const do_prof = self.profile_prefill and n >= 512;
+            self.prof = .{ .active = do_prof };
+            defer self.prof.active = false;
+            const t_chunk0 = if (do_prof) blk: {
+                self.cuda.syncStream(self.stream) catch {};
+                break :blk monotonicNs();
+            } else 0;
+            try self.recordBatch(1, @intCast(n), false, false, false);
+
+            // Save final base hidden state & prompt snapshot BEFORE MTP warm-up (belt-and-suspenders alongside mtp.attn_norm_buf).
+            const last_h = self.norm_buf + (n - 1) * dim_bytes;
+            if (is_last) {
+                if (self.mtp_enabled) {
+                    try self.cuda.dtodAsync(self.mtp.slot_base_h + slot * dim_bytes, last_h, dim_bytes, self.stream);
+                }
+                if (!partial) {
+                    try self.prefix.savePromptSnap(self, slot, tokens, last_h);
+                    try self.prefix.setLivePrompt(self.a, slot, tokens);
+                }
+            }
+
+            if (grid and (!is_last or partial)) {
+                if (slot_prefix.pointFor(off+n,self.prefill_chunk,tail)) |point| {
+                    try self.prefix.savePoint(self,slot,point,off+n,last_h);
+                }
+            }
+            // Warm MTP KV + indexer K cache: full prompt when MTP DSA indexer is active, else last topk positions.
+            if (self.mtp_enabled and self.mtp.w.loaded) {
+                const mtp_win_start: usize = if (self.mtp_dsa_indexer_enabled) 0 else if (tokens.len > self.cfg.dsa.topk) tokens.len - self.cfg.dsa.topk else 0;
+                if (off + n > mtp_win_start) {
+                    const local_start: usize = if (off < mtp_win_start) (mtp_win_start - off) else 0;
+                    if (local_start == 0 and off > 0) {
+                        const b_tid = [_]i32{h_tids[0]};
+                        const b_sl = [_]i32{@intCast(slot)};
+                        const b_pos = [_]i32{@intCast(off - 1)};
+                        try self.cuda.htodAsync(self.mtp.d_mtp_tids, std.mem.sliceAsBytes(&b_tid), self.stream);
+                        try self.cuda.htodAsync(self.mtp.d_mtp_slots, std.mem.sliceAsBytes(&b_sl), self.stream);
+                        try self.cuda.htodAsync(self.mtp.d_mtp_pos, std.mem.sliceAsBytes(&b_pos), self.stream);
+                        try self.cuda.dtodAsync(self.mtp.h_cur, self.mtp.prev_chunk_h, dim_bytes, self.stream);
+                        try mtp_mod.recordMtpKvOnly(self, self.mtp.h_cur, 1);
+                    }
+                    if (n > local_start + 1) {
+                        const m_cnt = n - 1 - local_start;
+                        const t_mtp0 = self.profBegin();
+                        try self.cuda.htodAsync(self.mtp.d_mtp_tids, std.mem.sliceAsBytes(h_tids[local_start + 1 .. n]), self.stream);
+                        try self.cuda.htodAsync(self.mtp.d_mtp_slots, std.mem.sliceAsBytes(h_slots[local_start .. local_start + m_cnt]), self.stream);
+                        try self.cuda.htodAsync(self.mtp.d_mtp_pos, std.mem.sliceAsBytes(h_pos[local_start .. local_start + m_cnt]), self.stream);
+                        try self.cuda.dtodAsync(self.mtp.h_cur, self.norm_buf + local_start * dim_bytes, m_cnt * dim_bytes, self.stream);
+                        try mtp_mod.recordMtpKvOnly(self, self.mtp.h_cur, @intCast(m_cnt));
+                        self.profEnd(&self.prof.mtp_ns, t_mtp0);
+                    }
+                }
+                if (!is_last and off + n >= mtp_win_start) {
+                    try self.cuda.dtodAsync(self.mtp.prev_chunk_h, last_h, dim_bytes, self.stream);
+                }
+            }
+            if (self.options.trace != 0 or do_prof or self.options.overlap != 0 or self.options.cache != 0) {
+                std.debug.print("[P6 r={d} off={d} B={d}] cache_bytes={d} hits={d} forks={d}\n", .{ self.tp.rank, off, n, self.cache.used, self.cache.hits, self.branch.calls });
+            }
+            if (do_prof) {
+                self.cuda.syncStream(self.stream) catch {};
+                const tot_ms = @as(f64, @floatFromInt(monotonicNs() -| t_chunk0)) / 1e6;
+                const p = self.prof;
+                const sum_ms = @as(f64, @floatFromInt(p.exl3_b1_ns + p.exl3_leg_ns + p.mxfp8_ns + p.bf16_gemm_ns + p.gdp_core_ns + p.dsa_idx_ns + p.mqa_attn_ns + p.moe_prep_ns + p.moe_w1_ns + p.moe_w2_ns + p.nccl_ar1_ns + p.nccl_ar2_ns + p.mtp_ns)) / 1e6;
+                std.debug.print(
+                    "[PREFILL_PROF r={d} off={d} B={d}] total={d:.1}ms | exl3_b1={d:.1} exl3_leg={d:.1} mxfp8={d:.1} bf16={d:.1} gdp={d:.1} dsa={d:.1} mqa={d:.1} moe_prep={d:.1} w1={d:.1} w2={d:.1} ar1={d:.1} ar2={d:.1} mtp={d:.1} other={d:.1}\n",
+                    .{
+                        self.tp.rank,                                 off,                                          n,                                            tot_ms,
+                        @as(f64, @floatFromInt(p.exl3_b1_ns)) / 1e6,  @as(f64, @floatFromInt(p.exl3_leg_ns)) / 1e6, @as(f64, @floatFromInt(p.mxfp8_ns)) / 1e6,    @as(f64, @floatFromInt(p.bf16_gemm_ns)) / 1e6,
+                        @as(f64, @floatFromInt(p.gdp_core_ns)) / 1e6, @as(f64, @floatFromInt(p.dsa_idx_ns)) / 1e6,  @as(f64, @floatFromInt(p.mqa_attn_ns)) / 1e6, @as(f64, @floatFromInt(p.moe_prep_ns)) / 1e6,
+                        @as(f64, @floatFromInt(p.moe_w1_ns)) / 1e6,   @as(f64, @floatFromInt(p.moe_w2_ns)) / 1e6,   @as(f64, @floatFromInt(p.nccl_ar1_ns)) / 1e6, @as(f64, @floatFromInt(p.nccl_ar2_ns)) / 1e6,
+                        @as(f64, @floatFromInt(p.mtp_ns)) / 1e6,      tot_ms - sum_ms,
+                    },
+                );
+            }
+
+            if (is_last) {
+                if (partial) {
+                    try self.cuda.syncStream(self.stream);
+                    try self.comm.checkRoceHealth();
+                    try self.comm.confirmRoce();
+                } else {
+                    last_tok = try self.finishPrompt(last_h, temperature, top_p, min_p, use_sample, seed);
+                    if (tokens.len >= 64 or self.prefix.exact_prompt) self.prefix.slots[slot].snap_valid = true;
+                }
+            }
+            off += n;
+        }
+        self.w1_hessian_tokens += collected;
+        return last_tok;
+    }
+
+    fn finishPrompt(self: *Engine, last_h: CUdeviceptr, temperature: f32, top_p: f32, min_p: f32, use_sample: bool, seed: u64) !u32 {
+        if (!use_sample) {
+            try mtp_mod.launchFusedLmHeadArgmax(self, last_h, self.argmax_buf, 1);
+        } else {
+            try types.launchLmHeadFullLogits(self, last_h, self.logits_buf, 1);
+            const t_a = [_]f32{temperature};
+            const tp_a = [_]f32{top_p};
+            const mp_a = [_]f32{min_p};
+            const sd_a = [_]u64{seed};
+            try types.launchSampleTopp(self, self.logits_buf, &t_a, &tp_a, &mp_a, &sd_a, self.argmax_buf, 1);
+        }
+        var next_id: i32 = 0;
+        try self.cuda.dtohAsync(std.mem.asBytes(&next_id), self.argmax_buf, self.stream);
+        try self.cuda.syncStream(self.stream);
+        try self.comm.checkRoceHealth();
+        try self.comm.confirmRoce();
+        return @intCast(next_id);
+    }
+
+    pub fn forwardMtpBatch(
+        self: *Engine,
+        slots: []const i32,
+        cur_tokens: []const i32,
+        positions: []const i32,
+        out_tokens: *[MAX_VERIFY_SEQS][VERIFY_K]u32,
+        out_counts: *[MAX_VERIFY_SEQS]usize,
+    ) !void {
+        if (slots.len == 0 or slots.len > MAX_VERIFY_SEQS or slots.len * VERIFY_K > tp_plan.max_verify_rows) return error.VerifyBatchTooLarge;
+        if (self.tp.isDistributed() and self.tp.rank == 0) {
+            var payload: [MAX_VERIFY_SEQS * 3]i32 = undefined;
+            const S = slots.len;
+            @memcpy(payload[0..S], slots);
+            @memcpy(payload[S .. 2 * S], cur_tokens);
+            @memcpy(payload[2 * S .. 3 * S], positions);
+            try self.comm.sendCtrl(.{
+                .op = @backingInt(tp_comm.CtrlOp.mtp_batch_greedy),
+                .flags = 0,
+                .count = @intCast(S),
+            }, std.mem.sliceAsBytes(payload[0 .. 3 * S]));
+        }
+        try self.execMtpBatch(slots, cur_tokens, positions, out_tokens, out_counts);
+    }
+
+    fn execMtpBatch(
+        self: *Engine,
+        slots: []const i32,
+        cur_tokens: []const i32,
+        positions: []const i32,
+        out_tokens: *[MAX_VERIFY_SEQS][VERIFY_K]u32,
+        out_counts: *[MAX_VERIFY_SEQS]usize,
+    ) !void {
+        try mtp_mod.forwardMtpBatch(self, slots, cur_tokens, positions, out_tokens, out_counts);
+        for (0..slots.len) |i| {
+            const sl: usize = @intCast(slots[i]);
+            self.prefix.appendLiveToken(self.a, sl, @intCast(cur_tokens[i]));
+            for (0..out_counts[i] - 1) |k| {
+                self.prefix.appendLiveToken(self.a, sl, out_tokens[i][k]);
+            }
+        }
+    }
+
+    pub fn supportsAdaptiveMtp(self: *const Engine) bool {
+        return self.mtp_enabled and self.mtp.w.loaded and self.comm.roce != null and self.draft_lm_rows > 0;
+    }
+
+    pub fn forwardMtpAdaptive(
+        self: *Engine,
+        slot: i32,
+        cur_token: i32,
+        pos: i32,
+        max_drafts_cap: usize,
+        out_tokens: *[NGRAM_VERIFY_K]u32,
+        out_count: *usize,
+        out_drafted: *usize,
+    ) !void {
+        const thresh: f32 = mtp_mod.readAdaptiveConfThresh();
+        const cal: f32 = mtp_mod.readAdaptiveConfCal();
+        const tree2_p2: f32 = mtp_mod.readTree2P2Thresh();
+        const tree2_max_p1: f32 = mtp_mod.readTree2MaxP1();
+        if (self.tp.isDistributed() and self.tp.rank == 0) {
+            try self.comm.sendCtrl(.{
+                .op = @backingInt(tp_comm.CtrlOp.mtp_adaptive),
+                .flags = @intCast(@min(max_drafts_cap, NGRAM_MAX_DRAFT)),
+                .slot = slot,
+                .count = @intCast(cur_token),
+                .start_pos = @intCast(pos),
+                .temp = thresh,
+                .top_p = cal,
+                .min_p = tree2_p2,
+                .seed0 = @as(u64, @as(u32, @bitCast(tree2_max_p1))),
+            }, &.{});
+        }
+        try self.execMtpAdaptive(slot, cur_token, pos, max_drafts_cap, thresh, cal, tree2_p2, tree2_max_p1, out_tokens, out_count, out_drafted);
+    }
+
+    fn execMtpAdaptive(
+        self: *Engine,
+        slot: i32,
+        cur_token: i32,
+        pos: i32,
+        max_drafts_cap: usize,
+        thresh: f32,
+        cal: f32,
+        tree2_p2: f32,
+        tree2_max_p1: f32,
+        out_tokens: *[NGRAM_VERIFY_K]u32,
+        out_count: *usize,
+        out_drafted: *usize,
+    ) !void {
+        try mtp_mod.forwardMtpAdaptive(self, slot, cur_token, pos, max_drafts_cap, thresh, cal, tree2_p2, tree2_max_p1, out_tokens, out_count, out_drafted);
+        const sl: usize = @intCast(slot);
+        self.prefix.appendLiveToken(self.a, sl, @intCast(cur_token));
+        for (0..out_count.* - 1) |k| {
+            self.prefix.appendLiveToken(self.a, sl, out_tokens[k]);
+        }
+    }
+
+    pub fn forwardNgramVerify(
+        self: *Engine,
+        slot: i32,
+        cur_token: i32,
+        draft_tokens: []const i32,
+        pos: i32,
+        out_tokens: *[NGRAM_VERIFY_K]u32,
+        out_count: *usize,
+    ) !void {
+        if (draft_tokens.len < 2 or draft_tokens.len > NGRAM_MAX_DRAFT) return error.InvalidDraft;
+        if (self.tp.isDistributed() and self.tp.rank == 0) {
+            try self.comm.sendCtrl(.{
+                .op = @backingInt(tp_comm.CtrlOp.ngram_verify),
+                .flags = @intCast(draft_tokens.len + 1),
+                .slot = slot,
+                .count = @intCast(cur_token),
+                .start_pos = @intCast(pos),
+            }, std.mem.sliceAsBytes(draft_tokens));
+        }
+        try self.execNgramVerify(slot, cur_token, draft_tokens, pos, out_tokens, out_count);
+    }
+
+    fn execNgramVerify(
+        self: *Engine,
+        slot: i32,
+        cur_token: i32,
+        draft_tokens: []const i32,
+        pos: i32,
+        out_tokens: *[NGRAM_VERIFY_K]u32,
+        out_count: *usize,
+    ) !void {
+        try mtp_mod.forwardNgramVerify(self, slot, cur_token, draft_tokens, pos, out_tokens, out_count);
+        const sl: usize = @intCast(slot);
+        self.prefix.appendLiveToken(self.a, sl, @intCast(cur_token));
+        for (0..out_count.* - 1) |k| {
+            self.prefix.appendLiveToken(self.a, sl, out_tokens[k]);
+        }
+    }
+
+    fn deriveVerifySeeds(base_seed: u64) [VERIFY_K]u64 {
+        var seeds: [VERIFY_K]u64 = undefined;
+        for (0..VERIFY_K) |i| {
+            seeds[i] = base_seed ^ (@as(u64, i) *% 0x9E3779B97F4A7C15);
+        }
+        return seeds;
+    }
+
+    pub fn forwardMtpSampled(
+        self: *Engine,
+        slot: i32,
+        cur_token: i32,
+        pos: i32,
+        temp: f32,
+        top_p: f32,
+        min_p: f32,
+        rng: *std.Random.DefaultPrng,
+        out_tokens: *[VERIFY_K]u32,
+        out_count: *usize,
+    ) !void {
+        const base_seed = rng.random().int(u64);
+        const seeds = deriveVerifySeeds(base_seed);
+        if (self.tp.isDistributed() and self.tp.rank == 0) {
+            try self.comm.sendCtrl(.{
+                .op = @backingInt(tp_comm.CtrlOp.mtp_sampled),
+                .flags = 0,
+                .slot = slot,
+                .count = @intCast(cur_token),
+                .start_pos = @intCast(pos),
+                .temp = temp,
+                .top_p = top_p,
+                .min_p = min_p,
+                .seed0 = base_seed,
+            }, &.{});
+        }
+        try self.execMtpSampled(slot, cur_token, pos, temp, top_p, min_p, seeds, out_tokens, out_count);
+    }
+
+    fn execMtpSampled(
+        self: *Engine,
+        slot: i32,
+        cur_token: i32,
+        pos: i32,
+        temp: f32,
+        top_p: f32,
+        min_p: f32,
+        seeds: [VERIFY_K]u64,
+        out_tokens: *[VERIFY_K]u32,
+        out_count: *usize,
+    ) !void {
+        try mtp_mod.forwardMtpSampledWithSeeds(self, slot, cur_token, pos, temp, top_p, min_p, seeds, out_tokens, out_count);
+        const sl: usize = @intCast(slot);
+        self.prefix.appendLiveToken(self.a, sl, @intCast(cur_token));
+        for (0..out_count.* - 1) |k| {
+            self.prefix.appendLiveToken(self.a, sl, out_tokens[k]);
+        }
+    }
+
+    pub fn forwardDecodeBatch(
+        self: *Engine,
+        slots: []const i32,
+        token_ids: []const i32,
+        positions: []const i32,
+        temps: []const f32,
+        top_ps: []const f32,
+        min_ps: []const f32,
+        rngs: []*std.Random.DefaultPrng,
+        out_tokens: []u32,
+    ) !void {
+        const B = slots.len;
+        if (B == 0) return;
+        if (B > self.num_slots or B > MAX_DECODE_SLOTS) return error.InvalidBatch;
+        var any_sampled = false;
+        for (temps) |t| if (t > 0.0) {
+            any_sampled = true;
+            break;
+        };
+        var seeds: [MAX_DECODE_SLOTS]u64 = @splat(0);
+        if (any_sampled) {
+            for (0..B) |i| seeds[i] = rngs[i].random().int(u64);
+        }
+        if (self.tp.isDistributed() and self.tp.rank == 0) {
+            const DecodeWire = extern struct {
+                slots: [MAX_DECODE_SLOTS]i32,
+                token_ids: [MAX_DECODE_SLOTS]i32,
+                positions: [MAX_DECODE_SLOTS]i32,
+                temps: [MAX_DECODE_SLOTS]f32,
+                top_ps: [MAX_DECODE_SLOTS]f32,
+                min_ps: [MAX_DECODE_SLOTS]f32,
+                seeds: [MAX_DECODE_SLOTS]u64,
+            };
+            var wire: DecodeWire = std.mem.zeroes(DecodeWire);
+            @memcpy(wire.slots[0..B], slots);
+            @memcpy(wire.token_ids[0..B], token_ids);
+            @memcpy(wire.positions[0..B], positions);
+            @memcpy(wire.temps[0..B], temps);
+            @memcpy(wire.top_ps[0..B], top_ps);
+            @memcpy(wire.min_ps[0..B], min_ps);
+            @memcpy(wire.seeds[0..B], seeds[0..B]);
+            try self.comm.sendCtrl(.{
+                .op = @backingInt(tp_comm.CtrlOp.decode_batch),
+                .flags = if (any_sampled) 1 else 0,
+                .count = @intCast(B),
+            }, std.mem.asBytes(&wire));
+        }
+        try self.execDecodeBatch(slots, token_ids, positions, temps, top_ps, min_ps, seeds[0..B], any_sampled, out_tokens);
+    }
+
+    fn execDecodeBatch(
+        self: *Engine,
+        slots: []const i32,
+        token_ids: []const i32,
+        positions: []const i32,
+        temps: []const f32,
+        top_ps: []const f32,
+        min_ps: []const f32,
+        seeds: []const u64,
+        any_sampled: bool,
+        out_tokens: []u32,
+    ) !void {
+        const B = slots.len;
+        if (B == 0) return;
+        try self.cuda.htodAsync(self.d_seq_slots, std.mem.sliceAsBytes(slots), self.stream);
+        try self.cuda.htodAsync(self.d_slot_ids, std.mem.sliceAsBytes(slots), self.stream);
+        try self.cuda.htodAsync(self.d_token_ids, std.mem.sliceAsBytes(token_ids), self.stream);
+        try self.cuda.htodAsync(self.d_positions, std.mem.sliceAsBytes(positions), self.stream);
+        const short_graph = if (B == 1 and positions[0] < self.cfg.dsa.topk) self.decode_short[@intFromBool(any_sampled)] else null;
+        const target_graph = short_graph orelse if (any_sampled) self.decode_graphs[B - 1] else self.decode_greedy_graphs[B - 1];
+        if (target_graph) |g| {
+            try cuda_api.check(self.cuda.cuGraphLaunch(g, self.stream));
+        } else {
+            try self.recordBatch(@intCast(B), 1, false, true, !any_sampled);
+        }
+
+        // A later turn can resume MTP on any of these slots. Consume the old
+        // base hidden state before replacing it with this step's readout.
+        if (self.mtp_enabled and self.mtp.w.loaded) {
+            try mtp_mod.catchUpDecode(self, slots, token_ids, positions);
+        }
+        const dim_bytes: usize = self.cfg.dim * 2;
+        for (0..B) |i| {
+            const sl: usize = @intCast(slots[i]);
+            if (self.mtp_enabled) {
+                try self.cuda.dtodAsync(self.mtp.slot_base_h + sl * dim_bytes, self.norm_buf + i * dim_bytes, dim_bytes, self.stream);
+            }
+            self.prefix.appendLiveToken(self.a, sl, @intCast(token_ids[i]));
+        }
+
+        if (any_sampled) {
+            try types.launchSampleTopp(self, self.logits_buf, temps, top_ps, min_ps, seeds[0..B], self.argmax_buf, @intCast(B));
+        }
+        var h_out: [MAX_DECODE_SLOTS]i32 = undefined;
+        try self.cuda.dtohAsync(std.mem.sliceAsBytes(h_out[0..B]), self.argmax_buf, self.stream);
+        try self.cuda.syncStream(self.stream);
+        try self.comm.checkRoceHealth();
+        try self.comm.confirmRoce();
+        for (0..B) |i| out_tokens[i] = @intCast(h_out[i]);
+    }
+
+    /// Wake blocked peer reads before tearing down graphs or transport resources.
+    pub fn abortTpSession(self: *Engine, reason: anyerror) void {
+        self.comm.abortSession();
+        self.hessian_failed = true;
+        for (0..self.prefix.slots.len) |i| self.prefix.invalidateSlot(i);
+        std.debug.print("TP_SESSION_ABORT rank={d} error={s}\n", .{ self.tp.rank, @errorName(reason) });
+    }
+
+    pub fn runTpWorkerLoop(self: *Engine) !void {
+        self.workerLoop() catch |err| {
+            self.abortTpSession(err);
+            return err;
+        };
+    }
+
+    fn workerLoop(self: *Engine) !void {
+        var prompts: [MAX_DECODE_SLOTS]prefix_mod.PromptReceiver = @splat(.{});
+        defer for (&prompts) |*buf| buf.tokens.deinit(self.a);
+        while (true) {
+            const hdr = try self.comm.recvCtrlHeader();
+            if (hdr.op > @backingInt(tp_comm.CtrlOp.mtp_adaptive)) return error.InvalidControlOp;
+            const op: tp_comm.CtrlOp = @fromBackingInt(@intCast(hdr.op));
+            switch (op) {
+                .shutdown => return,
+                .reset_slot => try self.resetSlot(@intCast(hdr.slot)),
+                .prefill_from => {
+                    const partial = (hdr.flags & 0x40) != 0;
+                    if (hdr.slot < 0 or hdr.slot >= self.num_slots or hdr.count > self.max_seq or
+                        (hdr.flags & 0x3c) != 0 or (hdr.flags & 3) == 3) return error.BadPrefix;
+                    const slot: usize = @intCast(hdr.slot);
+                    const mk: prefix_mod.MatchKind = @fromBackingInt(@intCast(hdr.flags & 0x03));
+                    const use_sample = (hdr.flags & 0x80) != 0;
+                    if (partial and (use_sample or hdr.start_pos == hdr.count)) return error.BadPrefix;
+                    const buf = &prompts[slot];
+                    const suffix = try buf.prepare(self.a, &self.prefix.slots[slot], mk, hdr.start_pos, hdr.count);
+                    try self.comm.recvCtrlPayload(std.mem.sliceAsBytes(suffix));
+                    if (!partial) try buf.check(hdr.start_pos, hdr.seed1);
+                    _ = try self.execPrefillFrom(
+                        slot,
+                        buf.tokens.items,
+                        hdr.start_pos,
+                        mk,
+                        hdr.temp,
+                        hdr.top_p,
+                        hdr.min_p,
+                        use_sample,
+                        hdr.seed0,
+                        partial,
+                    );
+                    if (!partial) buf.tokens.clearRetainingCapacity();
+                },
+                .decode_batch => {
+                    const DecodeWire = extern struct {
+                        slots: [MAX_DECODE_SLOTS]i32,
+                        token_ids: [MAX_DECODE_SLOTS]i32,
+                        positions: [MAX_DECODE_SLOTS]i32,
+                        temps: [MAX_DECODE_SLOTS]f32,
+                        top_ps: [MAX_DECODE_SLOTS]f32,
+                        min_ps: [MAX_DECODE_SLOTS]f32,
+                        seeds: [MAX_DECODE_SLOTS]u64,
+                    };
+                    var wire: DecodeWire = undefined;
+                    try self.comm.recvCtrlPayload(std.mem.asBytes(&wire));
+                    const B: usize = hdr.count;
+                    if (B == 0 or B > self.num_slots) return error.InvalidBatch;
+                    var out_toks: [MAX_DECODE_SLOTS]u32 = undefined;
+                    try self.execDecodeBatch(
+                        wire.slots[0..B],
+                        wire.token_ids[0..B],
+                        wire.positions[0..B],
+                        wire.temps[0..B],
+                        wire.top_ps[0..B],
+                        wire.min_ps[0..B],
+                        wire.seeds[0..B],
+                        hdr.flags != 0,
+                        out_toks[0..B],
+                    );
+                },
+                .mtp_batch_greedy => {
+                    const S: usize = hdr.count;
+                    if (S == 0 or S > MAX_VERIFY_SEQS or S * VERIFY_K > tp_plan.max_verify_rows) return error.VerifyBatchTooLarge;
+                    var payload: [MAX_VERIFY_SEQS * 3]i32 = undefined;
+                    try self.comm.recvCtrlPayload(std.mem.sliceAsBytes(payload[0 .. 3 * S]));
+                    var out_toks: [MAX_VERIFY_SEQS][VERIFY_K]u32 = undefined;
+                    var out_cnts: [MAX_VERIFY_SEQS]usize = undefined;
+                    try self.execMtpBatch(
+                        payload[0..S],
+                        payload[S .. 2 * S],
+                        payload[2 * S .. 3 * S],
+                        &out_toks,
+                        &out_cnts,
+                    );
+                },
+                .mtp_sampled => {
+                    var out_toks: [VERIFY_K]u32 = undefined;
+                    var out_cnt: usize = 0;
+                    const seeds = deriveVerifySeeds(hdr.seed0);
+                    try self.execMtpSampled(
+                        hdr.slot,
+                        @intCast(hdr.count),
+                        @intCast(hdr.start_pos),
+                        hdr.temp,
+                        hdr.top_p,
+                        hdr.min_p,
+                        seeds,
+                        &out_toks,
+                        &out_cnt,
+                    );
+                },
+                .ngram_verify => {
+                    var draft_toks: [NGRAM_MAX_DRAFT]i32 = undefined;
+                    if (hdr.flags < 3 or hdr.flags > NGRAM_VERIFY_K) return error.InvalidDraft;
+                    const draft = draft_toks[0 .. hdr.flags - 1];
+                    try self.comm.recvCtrlPayload(std.mem.sliceAsBytes(draft));
+                    var out_toks: [NGRAM_VERIFY_K]u32 = undefined;
+                    var out_cnt: usize = 0;
+                    try self.execNgramVerify(
+                        hdr.slot,
+                        @intCast(hdr.count),
+                        draft,
+                        @intCast(hdr.start_pos),
+                        &out_toks,
+                        &out_cnt,
+                    );
+                },
+                .mtp_adaptive => {
+                    var out_toks: [NGRAM_VERIFY_K]u32 = undefined;
+                    var out_cnt: usize = 0;
+                    var out_dr: usize = 0;
+                    const t2_max_p1: f32 = @bitCast(@as(u32, @truncate(hdr.seed0)));
+                    try self.execMtpAdaptive(
+                        hdr.slot,
+                        @intCast(hdr.count),
+                        @intCast(hdr.start_pos),
+                        @intCast(hdr.flags),
+                        hdr.temp,
+                        hdr.top_p,
+                        hdr.min_p,
+                        t2_max_p1,
+                        &out_toks,
+                        &out_cnt,
+                        &out_dr,
+                    );
+                },
+            }
+        }
+    }
+
+    pub fn forwardToken(self: *Engine, token_id: u32, pos: u32, compute_logits: bool) !u32 {
+        const sl = [_]i32{0};
+        const tid = [_]i32{@intCast(token_id)};
+        const p = [_]i32{@intCast(pos)};
+        const t = [_]f32{0.0};
+        const tp = [_]f32{1.0};
+        const mp = [_]f32{0.0};
+        var dummy_rng = std.Random.DefaultPrng.init(1);
+        var rngs = [_]*std.Random.DefaultPrng{&dummy_rng};
+        var out = [_]u32{0};
+        if (!compute_logits) {
+            if (self.tp.isDistributed()) return error.UnsupportedInTp2;
+            try self.cuda.htodAsync(self.d_seq_slots, std.mem.sliceAsBytes(&sl), self.stream);
+            try self.cuda.htodAsync(self.d_slot_ids, std.mem.sliceAsBytes(&sl), self.stream);
+            try self.cuda.htodAsync(self.d_token_ids, std.mem.sliceAsBytes(&tid), self.stream);
+            try self.cuda.htodAsync(self.d_positions, std.mem.sliceAsBytes(&p), self.stream);
+            try self.recordBatch(1, 1, false, false, false);
+            return 0;
+        }
+        try self.forwardDecodeBatch(&sl, &tid, &p, &t, &tp, &mp, &rngs, &out);
+        return out[0];
+    }
+};
+
+fn envSlice(name: [*:0]const u8) ?[]const u8 {
+    const raw = std.c.getenv(name) orelse return null;
+    return std.mem.span(raw);
+}
+
+fn envChoice(name: [*:0]const u8, fallback: u8) !u8 {
+    const raw = envSlice(name) orelse return fallback;
+    return try std.fmt.parseInt(u8, raw, 10);
+}
+
+fn parseExl3PrefillMode(raw_opt: ?[]const u8) !u8 {
+    const raw = raw_opt orelse return 0;
+    const v = try std.fmt.parseInt(u8, raw, 10);
+    if (v > 2) return error.BadExperimentFlag;
+    return v;
+}
+
+fn parseExl3PrefillMinB(raw_opt: ?[]const u8) !i32 {
+    const raw = raw_opt orelse return 64;
+    const v = try std.fmt.parseInt(i32, raw, 10);
+    if (v < 16 or v > @as(i32, @intCast(MAX_PREFILL_CHUNK))) return error.BadExperimentFlag;
+    return v;
+}
+
+fn parseMoePrefillTile(raw_opt: ?[]const u8) !u8 {
+    const raw = raw_opt orelse return 0;
+    const v = try std.fmt.parseInt(u8, raw, 10);
+    if (v != 0 and v != 32 and v != 64) return error.BadExperimentFlag;
+    return v;
+}
+
+fn prefillChunk() !usize {
+    const raw = std.c.getenv("TF_M5_PREFILL_CHUNK") orelse return 4096;
+    return parsePrefillChunk(std.mem.span(raw));
+}
+
+fn parsePrefillChunk(raw: []const u8) !usize {
+    const n = try std.fmt.parseInt(usize, raw, 10);
+    if (n == 0 or n > MAX_PREFILL_CHUNK) return error.BadPrefillChunk;
+    return n;
+}
+
+test "interleave step is bounded by the device scratch capacity" {
+    try std.testing.expectError(error.BadPrefillChunk, parsePrefillChunk("0"));
+    try std.testing.expectError(error.BadPrefillChunk, parsePrefillChunk("12289"));
+    try std.testing.expectEqual(512, try parsePrefillChunk("512"));
+    try std.testing.expectEqual(1024, try parsePrefillChunk("1024"));
+    try std.testing.expectEqual(MAX_PREFILL_CHUNK, try parsePrefillChunk("12288"));
+}
+
+test "prefill B1 and B2-b option parsers and scratch tile bounds" {
+    try std.testing.expectEqual(@as(u8, 0), try parseExl3PrefillMode(null));
+    try std.testing.expectEqual(@as(u8, 1), try parseExl3PrefillMode("1"));
+    try std.testing.expectEqual(@as(u8, 2), try parseExl3PrefillMode("2"));
+    try std.testing.expectError(error.BadExperimentFlag, parseExl3PrefillMode("3"));
+
+    try std.testing.expectEqual(@as(i32, 64), try parseExl3PrefillMinB(null));
+    try std.testing.expectEqual(@as(i32, 16), try parseExl3PrefillMinB("16"));
+    try std.testing.expectEqual(@as(i32, 4096), try parseExl3PrefillMinB("4096"));
+    try std.testing.expectError(error.BadExperimentFlag, parseExl3PrefillMinB("15"));
+    try std.testing.expectError(error.BadExperimentFlag, parseExl3PrefillMinB("12289"));
+
+    try std.testing.expectEqual(@as(u8, 0), try parseMoePrefillTile(null));
+    try std.testing.expectEqual(@as(u8, 32), try parseMoePrefillTile("32"));
+    try std.testing.expectEqual(@as(u8, 64), try parseMoePrefillTile("64"));
+    try std.testing.expectError(error.BadExperimentFlag, parseMoePrefillTile("16"));
+
+    // Verify dynamic N_tile stays <= 96 MiB and multiple of 128 for every Mistral 5 trunk shape.
+    const shapes = [_][2]i32{
+        .{ 11264, 5632 }, // dense_ffn w1
+        .{ 5632, 11264 }, // dense_ffn w2
+        .{ 8192, 5632 }, // shared/mqa q
+        .{ 4096, 5632 }, // gdp q/k/v
+        .{ 5632, 4096 }, // mqa wo
+        .{ 1536, 5632 }, // moe down_proj
+        .{ 5632, 1536 }, // moe up_proj
+        .{ 5632, 1280 }, // gdp wo
+    };
+    for (shapes) |sh| {
+        const N = sh[0];
+        const K = sh[1];
+        for ([_]bool{ true, false }) |is_fp8| {
+            const nt = types.exl3PrefillTileN(N, K, is_fp8);
+            try std.testing.expect(nt >= 128 and nt <= N);
+            try std.testing.expectEqual(@as(i32, 0), @rem(nt, 128));
+            const elem_b: usize = if (is_fp8) 1 else 2;
+            try std.testing.expect(@as(usize, @intCast(nt)) * @as(usize, @intCast(K)) * elem_b <= cublas_mod.DEQUANT_BYTES);
+        }
+    }
+    try std.testing.expectEqual(@as(i32, 96), types.bucketMPrefill(70));
+    try std.testing.expectEqual(@as(i32, 4096), types.bucketMPrefill(4096));
+}

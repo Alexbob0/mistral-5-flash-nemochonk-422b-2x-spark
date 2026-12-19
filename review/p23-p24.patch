@@ -1,0 +1,79 @@
+diff -ruN p23/src/kernels/cuda/mistral5_exl3.cuh p24/src/kernels/cuda/mistral5_exl3.cuh
+--- p23/src/kernels/cuda/mistral5_exl3.cuh	2026-12-19 14:07:43.339033251 +0100
++++ p24/src/kernels/cuda/mistral5_exl3.cuh	2026-12-19 14:25:19.641733558 +0100
+@@ -286,13 +286,8 @@
+   const int r0 = (g < M) ? g : (M - 1);
+   const half* x0 = xh + (int64_t)r0 * K;
+ 
+-  float acc[8][2][4];
+-#pragma unroll
+-  for (int j = 0; j < 8; ++j)
+-#pragma unroll
+-    for (int h = 0; h < 2; ++h)
+-#pragma unroll
+-      for (int c = 0; c < 4; ++c) acc[j][h][c] = 0.0f;
++  constexpr bool transposed = K_BITS == 5;
++  float acc[8][transposed ? 1 : 2][4] = {};
+ 
+   const uint32_t* nb_base = trellis + (int64_t)(nb * 8) * TW;
+   if (kt_begin < kt_end) {
+@@ -311,8 +306,15 @@
+         for (int j = 0; j < 8; ++j) {
+           uint32_t b0[2], b1[2];
+           decode_lane_from_raw<K_BITS>(cur, j, lane, b0, b1);
+-          mma16816_f16(acc[j][0], a, b0);
+-          mma16816_f16(acc[j][1], a, b1);
++          if constexpr (transposed) {
++            // Weights use all 16 rows of the MMA. Decode has at most 8 inputs.
++            const uint32_t w[4] = { b0[0], b1[0], b0[1], b1[1] };
++            const uint32_t x[2] = { x_lo, x_hi };
++            mma16816_f16(acc[j][0], w, x);
++          } else {
++            mma16816_f16(acc[j][0], a, b0);
++            mma16816_f16(acc[j][1], a, b1);
++          }
+         }
+ #pragma unroll
+         for (int q = 0; q < 8 * LW; ++q) cur[q] = nxt[q];
+@@ -334,7 +336,18 @@
+     }
+   }
+ 
+-  if (g < M) {
++  if constexpr (transposed) {
++    // Restore input-major order. XOR keeps each warp's stores on distinct banks.
++#pragma unroll
++    for (int j = 0; j < 8; ++j) {
++#pragma unroll
++      for (int h = 0; h < 2; ++h) {
++        const int col = (j * 16 + h * 8 + g) ^ (t * 8);
++        red[warp][2*t][col] = acc[j][0][2*h];
++        red[warp][2*t+1][col] = acc[j][0][2*h+1];
++      }
++    }
++  } else if (g < M) {
+ #pragma unroll
+     for (int j = 0; j < 8; ++j) {
+ #pragma unroll
+@@ -347,10 +360,10 @@
+   __syncthreads();
+ 
+   for (int r = warp; r < M; r += WK) {
+-    float4 s = *reinterpret_cast<const float4*>(&red[0][r][4 * lane]);
++    float4 s = *reinterpret_cast<const float4*>(&red[0][r][(4 * lane) ^ (transposed ? ((r >> 1) * 8) : 0)]);
+ #pragma unroll
+     for (int w = 1; w < WK; ++w) {
+-      const float4 q = *reinterpret_cast<const float4*>(&red[w][r][4 * lane]);
++      const float4 q = *reinterpret_cast<const float4*>(&red[w][r][(4 * lane) ^ (transposed ? ((r >> 1) * 8) : 0)]);
+       s.x += q.x; s.y += q.y; s.z += q.z; s.w += q.w;
+     }
+     if (SK == 1) {
+@@ -650,7 +663,7 @@
+   ml5_exl3::exl3_linear_sk_body<4>(xh, trellis, svh, y, z, counters, M, N, K, y_stride, SK);
+ }
+ 
+-__global__ void __launch_bounds__(128) tf_ml5_exl3_linear_sk_k5(
++__global__ void __launch_bounds__(128, 4) tf_ml5_exl3_linear_sk_k5(
+     const half* __restrict__ xh,
+     const uint32_t* __restrict__ trellis,
+     const half* __restrict__ svh,

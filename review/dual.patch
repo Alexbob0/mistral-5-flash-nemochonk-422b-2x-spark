@@ -1,0 +1,197 @@
+--- a/p24/src/src/families/mistral5/cuda_engine.zig
++++ b/p24/src/src/families/mistral5/cuda_engine.zig
+@@ -356,6 +356,7 @@
+                 opts.ram_reserve_bytes,
+                 .{
+                     .astra = options,
++                    .prefix_stride = if (!mtp_enabled or mtp_dsa_indexer_enabled) chunk else 0,
+                     .w1 = scan.layer_w1_exl3_k,
+                     .w2 = scan.layer_w2_exl3,
+                     .mtp_k = scan.mtp_w1_exl3_k,
+@@ -1580,8 +1581,8 @@
+         const slot_prefix = &self.prefix.slots[slot];
+         slot_prefix.discardAfter(start_pos);
+         slot_prefix.snap_valid = false;
+-        const grid = !partial and slot_prefix.points.len > 0;
+-        const tail = if (grid) prefix_mod.beforeThinkEnd(tokens) else 0;
++        const grid = slot_prefix.points.len > 0;
++        const tail = if (grid and !partial) prefix_mod.beforeThinkEnd(tokens) else 0;
+         var off: usize = if (match_kind == .none) 0 else start_pos;
+         var last_tok: u32 = 0;
+         var h_tids: [MAX_PREFILL_CHUNK]i32 = undefined;
+@@ -1626,7 +1627,7 @@
+                 }
+             }
+ 
+-            if (grid and !is_last) {
++            if (grid and (!is_last or partial)) {
+                 if (slot_prefix.pointFor(off+n,self.prefill_chunk,tail)) |point| {
+                     try self.prefix.savePoint(self,slot,point,off+n,last_h);
+                 }
+--- a/p24/src/src/families/mistral5/cuda_prefix.zig
++++ b/p24/src/src/families/mistral5/cuda_prefix.zig
+@@ -5,7 +5,22 @@
+ const Allocator = std.mem.Allocator;
+ const CUdeviceptr = cuda_api.CUdeviceptr;
+ 
++// Limit the total allocation across slots, including the rolling tail points.
++pub fn extraStates(enabled: bool, size: usize, ns: usize, seq: usize, stride: usize) usize {
++    if (!enabled or seq == 0 or stride == 0 or ns == 0 or size == 0) return 0;
++    const budget = (1280 * 1024 * 1024) / (size * ns);
++    return @min(budget, (seq - 1) / stride + 1);
++}
++
++// Leave the final control pair in one scheduler slice, even across a grid line.
++// The device still splits every slice into launches of at most stride rows.
++pub fn pieceEnd(len: usize, start: usize, stride: usize) usize {
++    const end = start + (stride - start % stride);
++    return if (len <= end + 1) len else end;
++}
++
+ pub const SlotPrefix = struct {
++    last_used: u64 = 0,
+     // Live token sequence currently reflected in slot's GDP + MQA + MTP caches.
+     live_tokens: std.ArrayList(u32) = .empty,
+     // Prompt-end checkpoint (saved right after prefill when prompt >= 64 tokens).
+@@ -99,11 +114,10 @@
+         const dim_bytes: usize = cfg.dim * 2;
+ 
+         // The non-indexed MTP path only warms a sliding tail. Earlier KV is
+-        // incomplete there. Interleaved prefill can end on a partial prompt.
+-        const enabled = !eng.interleave and (!eng.mtp_enabled or eng.mtp_dsa_indexer_enabled);
++        // incomplete there. During prefill only completed prompts are published.
++        const enabled = !eng.mtp_enabled or eng.mtp_dsa_indexer_enabled;
+         const size = n_gdp * (s_bytes + q_bytes + k_bytes + v_bytes) + dim_bytes;
+-        const budget = (768 * 1024 * 1024) / (size * ns);
+-        const count = if (enabled) @min(budget, (eng.max_seq - 1) / eng.prefill_chunk + 1) else 0;
++        const count = extraStates(enabled, size, ns, eng.max_seq, eng.prefill_chunk);
+         const slots = try eng.a.alloc(SlotPrefix, ns);
+         @memset(slots, .{});
+         errdefer {
+@@ -169,11 +183,20 @@
+                     }
+                 }
+             }
+-            if (best == null or m.matched > best.?.matched) best = m;
++            if (best == null or m.matched > best.?.matched or
++                (m.matched == best.?.matched and (m.common > best.?.common or
++                (m.common == best.?.common and sp.last_used < self.slots[best.?.slot].last_used)))) best = m;
+             if (best_empty == null and live.len == 0 and !sp.snap_valid) best_empty = sl;
+         }
+         if (best) |b| {
+-            if (b.matched == 0) if (best_empty) |es| return .{ .slot = es };
++            // Do not evict a longer history for a separate branch sharing
++            // only its initial instructions. Keep real continuations in place.
++            if (best_empty) |es| {
++                const sp = &self.slots[b.slot];
++                const previous = sp.snap_tokens.items;
++                if (b.kind == .none or (b.kind == .snap and b.matched < previous.len and
++                    b.matched != beforeThinkEnd(previous))) return .{ .slot = es };
++            }
+         }
+         return best;
+     }
+@@ -299,3 +322,53 @@
+     @memcpy(try x.prepare(a, &slot, .live, 4, 5), prompt[4..]);
+     try std.testing.expectEqualSlices(u32, &prompt, x.tokens.items);
+ }
++
++test "branching histories stay in separate slots while real tool returns keep the original" {
++    const S = @import("chat.zig").Special;
++    const a = std.testing.allocator;
++    var slots: [2]SlotPrefix = @splat(.{});
++    var cache = PrefixCache{ .slots = &slots, .exact_prompt = true };
++    var p = [_]Checkpoint{ .{ .pos = 3 }, .{ .pos = 4 } };
++    slots[0].points = &p;
++    const x = [_]u32{ 1, 2, 3, 10, S.think, S.think_end };
++    const y = [_]u32{ 1, 2, 3, 20, S.think, S.think_end };
++    const idle = &.{ true, true };
++    try slots[0].snap_tokens.appendSlice(a, &x);
++    defer slots[0].snap_tokens.deinit(a);
++    slots[0].snap_valid = true;
++    slots[0].last_used = 2;
++    try std.testing.expectEqual(1, cache.findBestIdle(idle, &y).?.slot);
++    const tool = cache.findBestIdle(idle, &.{ 1, 2, 3, 10, 90 }).?;
++    try std.testing.expectEqual(0, tool.slot);
++    try std.testing.expectEqual(4, tool.matched);
++    try slots[1].snap_tokens.appendSlice(a, &y);
++    defer slots[1].snap_tokens.deinit(a);
++    slots[1].snap_valid = true;
++    slots[1].last_used = 1;
++    var q = p;
++    slots[1].points = &q;
++    try std.testing.expectEqual(0, cache.findBestIdle(idle, &x).?.slot);
++    try std.testing.expectEqual(1, cache.findBestIdle(idle, &y).?.slot);
++    try std.testing.expectEqual(1, cache.findBestIdle(idle, &.{ 1, 2, 3, 30 }).?.slot);
++    try std.testing.expectEqual(1, cache.findBestIdle(&.{ false, true }, &x).?.slot);
++    try std.testing.expect(cache.findBestIdle(&.{ false, false }, &x) == null);
++}
++
++test "partial slices maintain absolute grid and keep final thinking pair together" {
++    try std.testing.expectEqual(22, extraStates(true, 29604864, 2, 262144, 12288));
++    for (3..100) |len| {
++        for (0..len - 2) |initial| {
++            var start = initial;
++            while (start < len) {
++                const end = pieceEnd(len, start, 8);
++                try std.testing.expect(end > start and end <= len);
++                if (end < len) try std.testing.expect(end % 8 == 0 and end <= len - 2);
++                while (start < end) {
++                    const n = nextCount(start, end, 8, if (end == len) len - 2 else 0, true);
++                    try std.testing.expect(n > 0 and n <= 8);
++                    start += n;
++                }
++            }
++        }
++    }
++}
+--- a/p24/src/src/families/mistral5/scheduler.zig
++++ b/p24/src/src/families/mistral5/scheduler.zig
+@@ -276,7 +276,7 @@
+             while (self.nextPrefill()) |req| {
+                 const t0 = std.Io.Clock.awake.now(self.io);
+                 const start = req.prefill_offset;
+-                const end = if (self.eng.interleave) @min(req.prompt_ids.len, start + self.eng.prefill_chunk) else req.prompt_ids.len;
++                const end = if (self.eng.interleave) prefix_mod.pieceEnd(req.prompt_ids.len, start, self.eng.prefill_chunk) else req.prompt_ids.len;
+                 const partial = end < req.prompt_ids.len;
+                 const first_tok = self.eng.prefillPiece(
+                     req.slot,
+@@ -532,8 +532,8 @@
+             pending.markDone("cancelled", false);
+         } else return null;
+         const match = self.eng.prefix.findBestIdle(idle_mask[0..self.active.len], req.prompt_ids).?;
+-        std.debug.print("[Prefix] prompt={d} common={d} reused={d} compute={d} source={s}\n", .{
+-            req.prompt_ids.len, match.common, match.matched, req.prompt_ids.len - match.matched, @tagName(match.kind),
++        std.debug.print("[Prefix] prompt={d} common={d} reused={d} compute={d} source={s} slot={d}\n", .{
++            req.prompt_ids.len, match.common, match.matched, req.prompt_ids.len - match.matched, @tagName(match.kind), match.slot,
+         });
+         req.slot = match.slot;
+         req.prefix_kind = match.kind;
+@@ -541,6 +541,7 @@
+         req.prefill_offset = match.matched;
+         self.prefilling_count += 1;
+         self.requests_started += 1;
++        self.eng.prefix.slots[match.slot].last_used = self.requests_started;
+         self.active[match.slot] = req;
+         return req;
+     }
+--- a/p24/src/src/families/mistral5/tp_plan.zig
++++ b/p24/src/src/families/mistral5/tp_plan.zig
+@@ -134,6 +134,7 @@
+ }
+ 
+ pub const WeightProfile = struct {
++    prefix_stride: usize = 0,
+     w1: []const u8 = &.{},
+     w2: []const bool = &.{},
+     mtp_k: u8 = 0,
+@@ -254,6 +255,9 @@
+     const s_bytes: u64 = loc_gdp_qk * cfg.gdp.qk_head_dim * cfg.gdp.v_head_dim * 4;
+     const conv_bytes: u64 = (q_dim + k_dim + v_dim) * 3 * 2;
+     var rt: u64 = n_gdp * ns * (s_bytes + conv_bytes) * 2; // live pools + prefix snaps
++    const snap_size = n_gdp * (s_bytes + conv_bytes) + dim * 2;
++    const points = @import("cuda_prefix.zig").extraStates(true, snap_size, ns, ms, profile.prefix_stride);
++    rt += ns * (dim * 2 + points * snap_size);
+     rt += mb * (cfg.wide_residual.num_residuals * dim * 4 + dim * 16 + (dim + latent) * 2 +
+         @max(loc_dense_h, loc_shared_h) * 2 + (q_dim + k_dim + v_dim) * 4 + o_dim * 6 +
+         loc_mqa_h * hd * 4 + @as(u64, cfg.moe.num_experts) * 4 +

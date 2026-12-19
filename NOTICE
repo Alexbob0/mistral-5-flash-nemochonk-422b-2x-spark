@@ -1,0 +1,17 @@
+TensorFold
+Copyright 2026 TensorFold contributors
+https://github.com/ashhart/TensorFold
+
+TensorFold is licensed under the Apache License, Version 2.0 (LICENSE) from 0.6.0.
+Releases up to 0.5.0 were MIT-licensed, and code written before 0.6.0 keeps its
+MIT notice in LICENSES/MIT.txt. Third-party code and its licenses are listed in
+THIRD_PARTY_NOTICES.md.
+
+Mistral 5 Flash P24 two-Spark recipe
+Copyright 2026 Alexbob0 and contributors
+
+This release contains a modified TensorFold Mistral 5 source snapshot,
+including work from the davidkinnes/TensorFold fork, P24 CUDA and Zig
+changes, TP2 deployment tools, prefix-cache tests and benchmark data.
+The public wrapper uses local checkpoint paths, a loopback HTTP listener
+and an optional external MTP pack. No model or tokenizer is distributed.

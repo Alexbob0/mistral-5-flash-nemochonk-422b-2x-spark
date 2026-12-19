@@ -1,0 +1,13 @@
+/replay-p24.*/
+/build/
+/local.env
+/models/
+/runs/
+/manifests/
+*.log
+*.cubin
+*.safetensors
+__pycache__/
+.env
+/fixtures/
+/.local/
