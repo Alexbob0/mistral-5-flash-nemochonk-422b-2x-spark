@@ -1,0 +1,218 @@
+[
+  [
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 12288,
+      "case": "en",
+      "hash": "638178a9ddcf03d6178bf2804701741ee0d6edd63fa333a333f68e044619c4ab",
+      "ttft": 10.685416373889893,
+      "max_gap": 0.9792808066122234,
+      "matches": [
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 12288,
+      "case": "code",
+      "hash": "49fcce74ed880eb25cce79c358139210600f9f8f09ed142863661c270804f82a",
+      "ttft": 11.007622127886862,
+      "max_gap": 0.11507393419742584,
+      "matches": [
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12648,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 2048,
+      "case": "copy",
+      "hash": "93d667c9f0314a47fee979d991b9ac778121178243e40fbe139531547a99faa5",
+      "ttft": 23.29473152803257,
+      "max_gap": 0.11936800088733435,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12436,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 12288,
+      "case": "fr",
+      "hash": "8fe16da0894e8fd3829926500752bc2b4512bd0fc75c7d4e64c1b46f5f73dd2f",
+      "ttft": 22.662831131834537,
+      "max_gap": 0.49998838594183326,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    }
+  ],
+  [
+    {
+      "prompt": 12648,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 12288,
+      "case": "copy",
+      "hash": "93d667c9f0314a47fee979d991b9ac778121178243e40fbe139531547a99faa5",
+      "ttft": 9.858950826805085,
+      "max_gap": 0.46200623409822583,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12436,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 12288,
+      "case": "fr",
+      "hash": "8fe16da0894e8fd3829926500752bc2b4512bd0fc75c7d4e64c1b46f5f73dd2f",
+      "ttft": 10.16030751587823,
+      "max_gap": 0.9538969350978732,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 2048,
+      "case": "en",
+      "hash": "884ec12027d03fe4289f0074bb7de458f7ecd0e2a4c1c6bdf88fc7401a5a845b",
+      "ttft": 16.584253574255854,
+      "max_gap": 0.9532386618666351,
+      "matches": []
+    },
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 2048,
+      "case": "code",
+      "hash": "49fcce74ed880eb25cce79c358139210600f9f8f09ed142863661c270804f82a",
+      "ttft": 22.48001399077475,
+      "max_gap": 0.11474311305209994,
+      "matches": [
+        "7d"
+      ]
+    }
+  ],
+  [
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 12288,
+      "case": "en",
+      "hash": "884ec12027d03fe4289f0074bb7de458f7ecd0e2a4c1c6bdf88fc7401a5a845b",
+      "ttft": 9.83944343822077,
+      "max_gap": 0.9729273756965995,
+      "matches": []
+    },
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 12288,
+      "case": "code",
+      "hash": "49fcce74ed880eb25cce79c358139210600f9f8f09ed142863661c270804f82a",
+      "ttft": 10.15645799273625,
+      "max_gap": 0.11421405710279942,
+      "matches": [
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12648,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 2048,
+      "case": "copy",
+      "hash": "93d667c9f0314a47fee979d991b9ac778121178243e40fbe139531547a99faa5",
+      "ttft": 22.47579636471346,
+      "max_gap": 0.11964434804394841,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12436,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 12288,
+      "case": "fr",
+      "hash": "8fe16da0894e8fd3829926500752bc2b4512bd0fc75c7d4e64c1b46f5f73dd2f",
+      "ttft": 21.84865620173514,
+      "max_gap": 0.49888020707294345,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    }
+  ],
+  [
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 12288,
+      "case": "code",
+      "hash": "b41e186196270b50d4d3cd1e97d9e55f0f1d1d1fea3e61159efdbb692b8d4482",
+      "ttft": 9.86943947384134,
+      "max_gap": 0.4588959086686373,
+      "matches": []
+    },
+    {
+      "prompt": 12437,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 12288,
+      "case": "en",
+      "hash": "36fae6388b56fb31e0163f79b7b14003f5adbf5cd6d4d738bcb099cfbaa9cd1b",
+      "ttft": 10.143274289090186,
+      "max_gap": 0.9621911579743028,
+      "matches": []
+    },
+    {
+      "prompt": 12648,
+      "cached": 0,
+      "slot": 0,
+      "first_block": 2048,
+      "case": "copy",
+      "hash": "93d667c9f0314a47fee979d991b9ac778121178243e40fbe139531547a99faa5",
+      "ttft": 22.337338799145073,
+      "max_gap": 0.11998890899121761,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    },
+    {
+      "prompt": 12436,
+      "cached": 0,
+      "slot": 1,
+      "first_block": 12288,
+      "case": "fr",
+      "hash": "8fe16da0894e8fd3829926500752bc2b4512bd0fc75c7d4e64c1b46f5f73dd2f",
+      "ttft": 21.710326239001006,
+      "max_gap": 0.5120926783420146,
+      "matches": [
+        "7c",
+        "7d"
+      ]
+    }
+  ]
+]

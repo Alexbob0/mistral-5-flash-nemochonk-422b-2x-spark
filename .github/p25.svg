@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="308" viewBox="0 0 1200 308" role="img" aria-labelledby="title desc">
+<title id="title">P25 7d prefill on two GB10 GPUs</title>
+<desc id="desc">Prompt throughput and mean time to first token with no cached tokens.</desc>
+<rect width="1200" height="308" rx="18" fill="#101925"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="34" y="46" text-anchor="start" font-size="29" font-weight="700" fill="#f5f8fc">P25 7d   /   Prefill</text>
+<text x="1166" y="45" text-anchor="end" font-size="21" font-weight="700" fill="#ffbd72">MiaAI Lab EXL3    ·    2 × GB10    ·    local MTP</text>
+<text x="34" y="90" text-anchor="start" font-size="19" font-weight="400" fill="#bbc8d8">Clients</text>
+<text x="295" y="90" text-anchor="end" font-size="19" font-weight="400" fill="#bbc8d8">Input tokens</text>
+<text x="338" y="90" text-anchor="start" font-size="19" font-weight="400" fill="#bbc8d8">Input tok/s</text>
+<text x="1166" y="90" text-anchor="end" font-size="19" font-weight="400" fill="#bbc8d8">Mean first token</text>
+<text x="34" y="132" text-anchor="start" font-size="21" font-weight="400" fill="#f5f8fc">1 client</text>
+<text x="295" y="132" text-anchor="end" font-size="22" font-weight="400" fill="#f5f8fc">12,237</text>
+<rect x="338" y="112" width="482" height="22" rx="5" fill="#83dece"/>
+<text x="838" y="132" text-anchor="start" font-size="23" font-weight="700" fill="#83dece">2,535</text>
+<text x="1166" y="132" text-anchor="end" font-size="22" font-weight="400" fill="#f5f8fc">4.83 s</text>
+<text x="34" y="182" text-anchor="start" font-size="21" font-weight="400" fill="#f5f8fc">1 client</text>
+<text x="295" y="182" text-anchor="end" font-size="22" font-weight="400" fill="#f5f8fc">25,037</text>
+<rect x="338" y="162" width="479" height="22" rx="5" fill="#83dece"/>
+<text x="835" y="182" text-anchor="start" font-size="23" font-weight="700" fill="#83dece">2,524</text>
+<text x="1166" y="182" text-anchor="end" font-size="22" font-weight="400" fill="#f5f8fc">9.93 s</text>
+<text x="34" y="232" text-anchor="start" font-size="21" font-weight="400" fill="#f5f8fc">4 clients</text>
+<text x="295" y="232" text-anchor="end" font-size="22" font-weight="400" fill="#f5f8fc">49,958</text>
+<rect x="338" y="212" width="449" height="22" rx="5" fill="#83dece"/>
+<text x="805" y="232" text-anchor="start" font-size="23" font-weight="700" fill="#83dece">2,363</text>
+<text x="1166" y="232" text-anchor="end" font-size="22" font-weight="400" fill="#f5f8fc">15.13 s</text>
+<text x="34" y="282" text-anchor="start" font-size="18" font-weight="400" fill="#bbc8d8">Warm engine    /    No prefix hits    /    Two slots    /    Input tokens summed across clients</text>
+</g></svg>

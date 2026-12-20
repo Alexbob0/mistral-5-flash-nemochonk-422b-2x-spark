@@ -1,5 +1,7 @@
 # Review request for MiaAI Lab
 
+**P25 update** · [The new measurements](p25/README.md) include a two-slot prefill test, request-order sensitivity and an optional single-stream draft cap. The review below covers the P24 snapshot.
+
 **Can we keep two agent histories resident while recovering the single-stream speculative decoding advantage?** [MiaAI Lab](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw) produced the EXL3 quantization. P23 and P24 load the original tensors directly. The [measured system](RESULTS.md) also has a separately prepared local MTP module. The public model alone is sufficient to study the target-model paths, cache and ordinary batched decoding.
 
 [What changed from P5.2 to P24](CHANGELOG.md) · [Measured results](RESULTS.md) · [Install the public build](docs/INSTALL.md)

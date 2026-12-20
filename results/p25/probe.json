@@ -1,0 +1,164 @@
+{
+  "cache": [
+    {
+      "name": "cold",
+      "wall": 1.7126436508260667,
+      "prompt": 113.0,
+      "cached": 0.0,
+      "pf_tps": 318.775900541919,
+      "gen": 48.0,
+      "agg_tok_s": 28.026846084909696,
+      "per_req_dec_tps": [
+        34.64417531476122
+      ],
+      "ttft_avg": 0.35593900876119733,
+      "max_gap": 0.09322216408327222,
+      "rounds": 17.0,
+      "tok_per_round": 2.823529411764706,
+      "mtp_acc": 30.0,
+      "mtp_drafted": 64.0,
+      "hashes": {
+        "seed": "a5b22d00afdb5b956125747ede4f233a5aefa66cd397cb4a6ce20f79ad1f7978"
+      }
+    },
+    {
+      "name": "warm",
+      "wall": 1.3467378821223974,
+      "prompt": 113.0,
+      "cached": 113.0,
+      "pf_tps": 0.0,
+      "gen": 48.0,
+      "agg_tok_s": 35.641679525903136,
+      "per_req_dec_tps": [
+        35.02633717643847
+      ],
+      "ttft_avg": 0.004833619110286236,
+      "max_gap": 0.09282232308760285,
+      "rounds": 17.0,
+      "tok_per_round": 2.823529411764706,
+      "mtp_acc": 30.0,
+      "mtp_drafted": 64.0,
+      "hashes": {
+        "seed": "a5b22d00afdb5b956125747ede4f233a5aefa66cd397cb4a6ce20f79ad1f7978"
+      }
+    },
+    {
+      "name": "changed",
+      "wall": 1.9909399137832224,
+      "prompt": 113.0,
+      "cached": 113.0,
+      "pf_tps": 0.0,
+      "gen": 48.0,
+      "agg_tok_s": 24.10921578682376,
+      "per_req_dec_tps": [
+        23.667166808735544
+      ],
+      "ttft_avg": 0.004986660089343786,
+      "max_gap": 0.08915054425597191,
+      "rounds": 26.0,
+      "tok_per_round": 1.8461538461538463,
+      "mtp_acc": 21.0,
+      "mtp_drafted": 92.0,
+      "hashes": {
+        "seed": "0312fb70492fcce78ec01e3907bbaa8de0a3e536df62419a4983ca94d4b5bfc5"
+      }
+    }
+  ],
+  "same_seed_matches": true,
+  "changed_seed_differs": true,
+  "c2_median": 47.42222061044127,
+  "pairs": [
+    {
+      "name": "pair0",
+      "wall": 4.398158667143434,
+      "prompt": 43.0,
+      "cached": 0.0,
+      "pf_tps": 113.81773809744388,
+      "gen": 192.0,
+      "agg_tok_s": 43.65463243387313,
+      "per_req_dec_tps": [
+        25.003126937139324,
+        24.11041285546131
+      ],
+      "ttft_avg": 0.31827137316577137,
+      "max_gap": 0.3014569850638509,
+      "rounds": 45.0,
+      "tok_per_round": 4.266666666666667,
+      "mtp_acc": 108.0,
+      "mtp_drafted": 226.0,
+      "hashes": {
+        "fr": "f325f3ec8d19b59eeef326e21ddf94923aeaebd84a5cd3e6bc8c5ec2d68ebc55",
+        "en": "9bcb3681c0099489848a3b8afe4651a90395bb1be538a50fb31c277f31c2c9e1"
+      }
+    },
+    {
+      "name": "pair1",
+      "wall": 4.048734907992184,
+      "prompt": 43.0,
+      "cached": 43.0,
+      "pf_tps": 0.0,
+      "gen": 192.0,
+      "agg_tok_s": 47.42222061044127,
+      "per_req_dec_tps": [
+        26.23734159583791,
+        24.072581436994057
+      ],
+      "ttft_avg": 0.0536430231295526,
+      "max_gap": 0.10825244477018714,
+      "rounds": 45.0,
+      "tok_per_round": 4.266666666666667,
+      "mtp_acc": 108.0,
+      "mtp_drafted": 226.0,
+      "hashes": {
+        "fr": "f325f3ec8d19b59eeef326e21ddf94923aeaebd84a5cd3e6bc8c5ec2d68ebc55",
+        "en": "9bcb3681c0099489848a3b8afe4651a90395bb1be538a50fb31c277f31c2c9e1"
+      }
+    },
+    {
+      "name": "pair2",
+      "wall": 3.487688611727208,
+      "prompt": 43.0,
+      "cached": 43.0,
+      "pf_tps": 0.0,
+      "gen": 192.0,
+      "agg_tok_s": 55.05078617236871,
+      "per_req_dec_tps": [
+        28.049601613470823,
+        30.48464548286452
+      ],
+      "ttft_avg": 0.052933421451598406,
+      "max_gap": 0.10811090981587768,
+      "rounds": 39.0,
+      "tok_per_round": 4.923076923076923,
+      "mtp_acc": 119.0,
+      "mtp_drafted": 190.0,
+      "hashes": {
+        "fr": "6fe6e43d5bf7601a735fa0d714ccc195d0e24fa02a79f6112f2cc9394de078f6",
+        "en": "1be1781151f2d3e8301722897e0477c5e924a1dc5452be74185cc38dcd97b056"
+      }
+    }
+  ],
+  "mixed": {
+    "name": "transition",
+    "wall": 3.3307471848092973,
+    "prompt": 35.0,
+    "cached": 0.0,
+    "pf_tps": 103.02693123982601,
+    "gen": 129.0,
+    "agg_tok_s": 38.73004849732716,
+    "per_req_dec_tps": [
+      0.0,
+      43.31818174169723
+    ],
+    "ttft_avg": 0.27588366996496916,
+    "max_gap": 0.08338153082877398,
+    "rounds": 45.0,
+    "tok_per_round": 2.8666666666666667,
+    "mtp_acc": 84.0,
+    "mtp_drafted": 130.0,
+    "hashes": {
+      "short": "a934c244755c66aebb0d6f9f5687038ffae8f00b00b28b4e17521016393f38b9",
+      "code": "64d1c0675900981734a8a5333a465549e091f1e0d5d46be0a797e579860c8e2c"
+    }
+  }
+}

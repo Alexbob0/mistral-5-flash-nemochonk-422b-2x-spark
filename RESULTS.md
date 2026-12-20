@@ -1,4 +1,19 @@
-# P24 measurement record · 19 December 2026
+# Measurements on two GB10 GPUs
+
+## P25 7d · 20 December 2026
+
+[Workload and protocol](p25/README.md) · [Results](results/p25/) · [Offline checks](p25/bench/replay.py)
+
+7d reached 2,535 input tok/s at 12,237 tokens and 2,524 at 25,037, with no prefix hits. Four clients shared two slots at 2,363 input tok/s. The longest gap between streaming events was 0.99 s. The separate post-fix greedy test measured 44.72 decode tok/s with the default policy and 43.44 with the optional cap. These runs used the local MTP pack. The input suite changed since P24.
+
+| Engine | Positions | Mean KL from MXFP4 | Top-1 agreement | Top-5 coverage |
+|---|---:|---:|---:|---:|
+| [P24](results/quality/checkpoints.json) | 6,536 | 0.014779 | 96.50% | 99.985% |
+| [P25 7d](results/p25/kl.json) | 6,536 | 0.017092 | 96.36% | 99.985% |
+
+The quality comparison uses the same 204 cases. Each engine is compared with the same MXFP4 reference. Only two long prompts contributed 93 positions. Matching short greedy replies with the cap on and off cannot establish equivalence between engines.
+
+## P24 measurement record · 19 December 2026
 
 The HTTP concurrency tests used two GB10 hosts, TP=2, two slots of 262,144 tokens, FP8 KV, 12,288-token prefill chunks and [MiaAI Lab’s EXL3 3.0 bpw quantization](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw) with the separate local MTP pack. Reasoning was disabled for the HTTP measurements. These are historical results from the deployed binaries. The public launcher binds HTTP to loopback and uses a full model directory on each host.
 

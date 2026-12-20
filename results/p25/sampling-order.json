@@ -1,0 +1,58 @@
+[
+  {
+    "order": [
+      "fr",
+      "en"
+    ],
+    "slots": [
+      1,
+      0
+    ],
+    "hashes": {
+      "fr": "f325f3ec8d19b59eeef326e21ddf94923aeaebd84a5cd3e6bc8c5ec2d68ebc55",
+      "en": "9bcb3681c0099489848a3b8afe4651a90395bb1be538a50fb31c277f31c2c9e1"
+    }
+  },
+  {
+    "order": [
+      "en",
+      "fr"
+    ],
+    "slots": [
+      0,
+      1
+    ],
+    "hashes": {
+      "en": "1be1781151f2d3e8301722897e0477c5e924a1dc5452be74185cc38dcd97b056",
+      "fr": "6fe6e43d5bf7601a735fa0d714ccc195d0e24fa02a79f6112f2cc9394de078f6"
+    }
+  },
+  {
+    "order": [
+      "fr",
+      "en"
+    ],
+    "slots": [
+      1,
+      0
+    ],
+    "hashes": {
+      "fr": "f325f3ec8d19b59eeef326e21ddf94923aeaebd84a5cd3e6bc8c5ec2d68ebc55",
+      "en": "9bcb3681c0099489848a3b8afe4651a90395bb1be538a50fb31c277f31c2c9e1"
+    }
+  },
+  {
+    "order": [
+      "en",
+      "fr"
+    ],
+    "slots": [
+      0,
+      1
+    ],
+    "hashes": {
+      "en": "1be1781151f2d3e8301722897e0477c5e924a1dc5452be74185cc38dcd97b056",
+      "fr": "6fe6e43d5bf7601a735fa0d714ccc195d0e24fa02a79f6112f2cc9394de078f6"
+    }
+  }
+]

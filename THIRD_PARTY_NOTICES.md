@@ -699,3 +699,11 @@ GLM-5.3 License, which users accept when they obtain them.
 [CohereLabs/cohere-transcribe-2.0-nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) as published on
 2026-12-07, unchanged. Both model cards declare the Apache License 2.0; see [the license text](LICENSES/Apache-2.0.txt).
 TensorFold ships no weight file of either checkpoint.
+
+## Mistral 5 Nano draft policy
+
+The P25 snapshot includes [speed-policy.zig](p25/src/src/families/mistral5/speed-policy.zig)
+unchanged from [awlx/dsv41-single-spark, revision d7bbcc18](https://github.com/awlx/dsv41-single-spark/tree/d7bbcc18afa3dd9082d70ff7fa7d9ae72a973fb2/mistral-5-nano).
+The same directory's reuse and sampling probes informed the Flash tests.
+The upstream [NOTICE](p25/NOTICE) is preserved. Its Apache 2.0 license matches
+the repository [LICENSE](LICENSE).

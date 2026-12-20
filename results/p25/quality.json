@@ -1,0 +1,134 @@
+[
+  {
+    "name": "sort",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 5.0,
+    "hashes": [
+      "1732b4644a0724d3d4e695bec9444c035470f5c3095eb8d9065f8ac1762b5997",
+      "1732b4644a0724d3d4e695bec9444c035470f5c3095eb8d9065f8ac1762b5997"
+    ]
+  },
+  {
+    "name": "squares",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 7.0,
+    "hashes": [
+      "30bd3242e0433c739ab0e076e7f88fad705f9c830528b28429fb9603946824e8",
+      "30bd3242e0433c739ab0e076e7f88fad705f9c830528b28429fb9603946824e8"
+    ]
+  },
+  {
+    "name": "filter",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 4.0,
+    "hashes": [
+      "15620cd886495454df202cd823b6528974b843645bf8bc035b459e299f8bedf9",
+      "15620cd886495454df202cd823b6528974b843645bf8bc035b459e299f8bedf9"
+    ]
+  },
+  {
+    "name": "extract",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 4.0,
+    "hashes": [
+      "e991a7b5f71461833d210eaec6f2139013570d551edc54447dc0bb81850ce177",
+      "e991a7b5f71461833d210eaec6f2139013570d551edc54447dc0bb81850ce177"
+    ]
+  },
+  {
+    "name": "calendar",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 4.0,
+    "hashes": [
+      "6a7637238cc2c0dcfe951c984343d8520c4478b25bfb1627248a9db11393b95c",
+      "6a7637238cc2c0dcfe951c984343d8520c4478b25bfb1627248a9db11393b95c"
+    ]
+  },
+  {
+    "name": "python",
+    "equal": true,
+    "off": false,
+    "on": false,
+    "active": 5.0,
+    "hashes": [
+      "bd1469bdba3bf46d0a8e86448fa783bf22729acf8c4093386283d8eb46aa962c",
+      "bd1469bdba3bf46d0a8e86448fa783bf22729acf8c4093386283d8eb46aa962c"
+    ]
+  },
+  {
+    "name": "slice",
+    "equal": true,
+    "off": false,
+    "on": false,
+    "active": 5.0,
+    "hashes": [
+      "99c114604bd76014581dd7cfbddf33d6d7db861e3b2f06a17e6b0b84e139ca36",
+      "99c114604bd76014581dd7cfbddf33d6d7db861e3b2f06a17e6b0b84e139ca36"
+    ]
+  },
+  {
+    "name": "strings",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 4.0,
+    "hashes": [
+      "975a827291ebccde76ad9870be6a0c0341618703e5f9d12d664cc1c3107d1fcb",
+      "975a827291ebccde76ad9870be6a0c0341618703e5f9d12d664cc1c3107d1fcb"
+    ]
+  },
+  {
+    "name": "units",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 5.0,
+    "hashes": [
+      "09b3c16495eb352feea2cbc25492dce0584f5613ca5945b2984a43fcd0b32bd3",
+      "09b3c16495eb352feea2cbc25492dce0584f5613ca5945b2984a43fcd0b32bd3"
+    ]
+  },
+  {
+    "name": "italian",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 7.0,
+    "hashes": [
+      "11490a99b6db614f8d1bed7a3549a8d2fd1979434b309e011d09750e52e3eb98",
+      "11490a99b6db614f8d1bed7a3549a8d2fd1979434b309e011d09750e52e3eb98"
+    ]
+  },
+  {
+    "name": "spanish",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 4.0,
+    "hashes": [
+      "ab90384fdd18dde795da8955f57b3aac1135252c5aa0e7cdd967496fa5939715",
+      "ab90384fdd18dde795da8955f57b3aac1135252c5aa0e7cdd967496fa5939715"
+    ]
+  },
+  {
+    "name": "reverse",
+    "equal": true,
+    "off": true,
+    "on": true,
+    "active": 3.0,
+    "hashes": [
+      "99d4a12107d6ce1bd14bf9c53084b0dfb1ea0bfb96edc93e3f6b7012e11797c5",
+      "99d4a12107d6ce1bd14bf9c53084b0dfb1ea0bfb96edc93e3f6b7012e11797c5"
+    ]
+  }
+]

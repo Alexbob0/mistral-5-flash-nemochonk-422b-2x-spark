@@ -16,23 +16,25 @@ cd mistral-5-flash-nemochonk-422b-2x-spark
 ```
 
 ```bash
-bash dual24/rebuild.sh
+bash p25/rebuild.sh
 ```
 
-The first line prints a fresh directory named `replay-p24.XXXXXXXX`. Set `BUILD_DIR` in the head's local settings to that absolute path. Copy the following files from it into a dedicated build directory on the other host. Both sides compare CUDA module hashes at startup, so use **the same cubin**.
+The first line prints a fresh directory named `replay-p25.XXXXXXXX`. Set `BUILD_DIR` in the head's local settings to that absolute path. Copy the following files from it into a dedicated build directory on the other host. Both sides compare CUDA module hashes at startup, so use **the same cubin**.
 
 ```bash
 # Replace these paths and SSH target with your own.
-export OUT=/absolute/path/to/replay-p24.XXXXXXXX
-ssh user@worker 'mkdir -p ~/p24-build'
-scp "$OUT"/{mistral5-server-tp2,mistral5-server-tp2.dual,AllOpt.cubin,check-manifest} user@worker:p24-build/
+export OUT=/absolute/path/to/replay-p25.XXXXXXXX
+ssh user@worker 'mkdir -p ~/p25-build'
+scp "$OUT"/{mistral5-server-tp2,mistral5-server-tp2.dual,AllOpt.cubin,check-manifest} user@worker:p25-build/
 ```
 
-The build also produces the original read-only FUSE client for code review. The public launcher needs no FUSE mount. It expects a complete local copy or an already mounted read-only model directory on each host. The original installation split the 36 physical files across its SSDs and read missing files through a private mount. File placement is independent of expert ownership.
+For P24, run `bash dual24/rebuild.sh` and use its separate `replay-p24.XXXXXXXX` output directory. Set `BUILD_DIR` on both hosts to the matching build. Keep each version's launcher with its executable and cubin. Mixed ranks cannot communicate. The [P25 launcher](../p25/launcher) applies P25 kernel settings after the common environment in `serve.sh`.
+
+Only the P24 build also produces the original read-only FUSE client for code review. The public launcher needs no FUSE mount. It expects a complete local copy or an already mounted read-only model directory on each host. The original installation split the 36 physical files across its SSDs and read missing files through a private mount. File placement is independent of expert ownership.
 
 ## 2. Configure and prepare each rank
 
-Clone this repository on the worker too. In each checkout run the commands below. Each host has its own ignored `local.env`, a trusted Bash file. Set `RANK` to 0 or 1, use rank 0's fabric IPv4 address for `HEAD_IP` on **both** hosts, and check the NIC, HCA names, GID index and absolute build and model paths. Set `BUILD_DIR="$HOME/p24-build"` on the worker if you used the copy command above. Leave `MTP_DIR` unset for a public installation.
+Clone this repository on the worker too. In each checkout run the commands below. Each host has its own ignored `local.env`, a trusted Bash file. Set `RANK` to 0 or 1, use rank 0's fabric IPv4 address for `HEAD_IP` on **both** hosts, and check the NIC, HCA names, GID index and absolute build and model paths. Set `BUILD_DIR="$HOME/p25-build"` on the worker if you used the copy command above. Leave `MTP_DIR` unset for a public installation.
 
 ```bash
 cp local.env.example local.env
@@ -65,7 +67,7 @@ Use OpenAI Chat Completions with base URL `http://127.0.0.1:8888/v1`. Both `dgx-
 
 ## Run the synthetic tests
 
-Use an idle pair. Check the model name in health first, especially if another engine also uses the alias. These tests replace resident prefixes.
+For the latest suite, follow the [P25 benchmark instructions](../p25/README.md#reproduce-the-checks). The commands below run the historical P24 workloads. Use an idle pair. Check the model name in health first, especially if another engine also uses the alias. These tests replace resident prefixes.
 
 ```bash
 python3 -B bench/verify.py

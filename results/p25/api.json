@@ -1,0 +1,152 @@
+{
+  "invalid": [
+    400,
+    400,
+    400,
+    400,
+    400
+  ],
+  "/v1/chat/completions": [
+    {
+      "hash": "b65df5c4cf50b06d0c9a03dbbeb0b809a8a81e1a6248e05ac678172652a4475b",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    },
+    {
+      "hash": "b65df5c4cf50b06d0c9a03dbbeb0b809a8a81e1a6248e05ac678172652a4475b",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    },
+    {
+      "hash": "6604bef73f849ead685ede41585e3bfb3a49ada45dc1001e3a72860df11d7a5a",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    },
+    {
+      "hash": "6604bef73f849ead685ede41585e3bfb3a49ada45dc1001e3a72860df11d7a5a",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    },
+    {
+      "hash": "ffb1b6ea24d12990f753c3d0264433aa71e45828fe9095ddd8cda4ecc5359117",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    },
+    {
+      "hash": "ecd25c6c17e6151375e3b2183d0bda5c826bd82b83f276b35522e96ffcbd8c34",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    },
+    {
+      "hash": "c0ed548119d47f9001d1db3c74985c596ccd3a18a06191048f7884bda4df8ae1",
+      "usage": {
+        "prompt_tokens": 16,
+        "completion_tokens": 12,
+        "total_tokens": 28
+      }
+    }
+  ],
+  "/v1/completions": [
+    {
+      "hash": "70dda41e37814a127ab44e5d603538ef200e5bfcd2408d7996df14366e76d206",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    },
+    {
+      "hash": "70dda41e37814a127ab44e5d603538ef200e5bfcd2408d7996df14366e76d206",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    },
+    {
+      "hash": "7e582ea5137e349424ffbeea2c9701cbe54e67466b3423e98335a8099edc2512",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    },
+    {
+      "hash": "7e582ea5137e349424ffbeea2c9701cbe54e67466b3423e98335a8099edc2512",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    },
+    {
+      "hash": "3acd7e3791453eb6e370e31d0521bea3c664e7dc4421ae786d446f5fc830cdb7",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    },
+    {
+      "hash": "dec5784d3027abbe3507dbe95b7a9d2843fdc7bbf162da7b4aab6fae76bedb30",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    },
+    {
+      "hash": "6a2c7db8ae6f6e48c022d4d47e2e8f788e4ce726d27bf2f3d1372dca47cd265c",
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 12,
+        "total_tokens": 21
+      }
+    }
+  ],
+  "tiny": [
+    {
+      "n": 1,
+      "equal": true
+    },
+    {
+      "n": 2,
+      "equal": true
+    },
+    {
+      "n": 3,
+      "equal": true
+    },
+    {
+      "n": 7,
+      "equal": true
+    },
+    {
+      "n": 8,
+      "equal": true
+    }
+  ],
+  "counters": {
+    "mtp_speed_rounds_total": 5.0,
+    "mtp_speed_limited_total": 2.0,
+    "requests_started_total": 24.0
+  }
+}

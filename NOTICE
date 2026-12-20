@@ -15,3 +15,11 @@ including work from the davidkinnes/TensorFold fork, P24 CUDA and Zig
 changes, TP2 deployment tools, prefix-cache tests and benchmark data.
 The public wrapper uses local checkpoint paths, a loopback HTTP listener
 and an optional external MTP pack. No model or tokenizer is distributed.
+
+Mistral 5 Flash P25 7d two-Spark recipe
+Copyright 2026 Alexbob0 and contributors
+
+The P25 snapshot modifies TensorFold CUDA kernels, TP communication,
+scheduling and API handling. It includes the unmodified speed-policy.zig
+from awlx/dsv41-single-spark, mistral-5-nano, under Apache-2.0.
+See p25/NOTICE and THIRD_PARTY_NOTICES.md for attribution.

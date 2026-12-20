@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+# Two interleaved slots on both ranks.
+args=("$@")
+args[4]=2
+export TF_M5_INTERLEAVE=1
+export TF_M5_SHORTCUT_OVERLAP=3 TF_M5_MOE_MXFP8=1 TF_M5_WIDE_BF16=1 TF_M5_DSA_TC_FP8=1
+export TF_M5_B1_UNROT=2 TF_M5_B1_FUSED_ACT=1 TF_M5_B1_FUSED_AMAX=1 TF_M5_B1_AUTOTUNE=1
+export TF_M5_MQA_F16=1 TF_M5_GDP_FUSED=1 TF_M5_GDP_WY=1 TF_M5_AR_FP8=1
+export TF_M5_AR2_OVERLAP=0 TF_M5_STREAM_PRIO=1 TF_M5_PROFILE_PREFILL=0 TF_M5_VALIDATE_STARTUP=0
+export TF_M5_SPEED_POLICY="${TF_M5_SPEED_POLICY:-0}"
+exec "$(dirname "$0")/mistral5-server-tp2.dual" "${args[@]}"

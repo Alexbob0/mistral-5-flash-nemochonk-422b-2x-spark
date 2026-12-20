@@ -2,9 +2,17 @@
 
 [Overview](README.md) · [Per-request timings](results/prefill.csv) · [Decode runs](results/decode.csv) · [Recalculate the tables](tools/progress.py)
 
+## P25 7d · 20 December 2026
+
+P25 adds mixed-precision prefill kernels, overlapping shortcut work, FP8 reduction and TP protocol 6 to check execution settings on both ranks. It disables AR2 splitting during fused FP8 reduction. The API now applies a per-request seed and offers an opt-in adaptive MTP depth cap. The default keeps the existing confidence filter.
+
+[Measured on two GB10s](p25/README.md) with local MTP, 7d processed 12,237 uncached prompt tokens at 2,535 tok/s. After the seed fix, the cap reduced paired greedy decode throughput from 44.72 to 43.44 tok/s. The P25 prompt suite differs from the historical series. Build [P25](p25/rebuild.sh) or [P24](dual24/rebuild.sh) separately.
+
+## P5.2 to P24 · 19 December 2026
+
 On two GB10s the same 11 prompts took **149.98 s on P5.2**, **70.94 s on P20** and **70.92 s on P24**. That is a 2.11× increase in prefill throughput across the development history. P20 already achieved nearly all of it with the earlier local checkpoint. **MiaAI Lab’s EXL3 quantization enters at P23**. It improved agreement with the local reference while retaining most of the prefill performance. P24 focused on decode.
 
-Each prefill run processed 117,379 tokens in sequence without a prefix hit. FP32 below refers to indexed attention. Other operations use mixed precision. The version labels identify experiments from the 19 December 2026 campaign. This repository distributes the P24 source snapshot.
+Each prefill run processed 117,379 tokens in sequence without a prefix hit. FP32 below refers to indexed attention. Other operations use mixed precision. The version labels identify experiments from the 19 December 2026 campaign. Both P24 and P25 source snapshots are available.
 
 ## 1. Balance work between GPUs and within each warp
 

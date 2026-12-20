@@ -13,6 +13,24 @@
   <a href="GUIDE.fr.md">Français</a>
 </p>
 
+## P25 7d · current build
+
+**2,535 input tok/s** on a 12,237-token request with no prefix hit. **44.72 output tok/s** in a separate cached greedy decode test. Both measurements used two GB10 GPUs and a local MTP draft pack. The public launcher defaults to `--no-mtp`. Its GPU performance remains unmeasured.
+
+![P25 prefill throughput and mean time to first token for three workloads](.github/p25.svg)
+
+The four-client run shared two slots. Its longest streaming gap was **0.99 s**. A separate follow-up reused **12,288 tokens**. Two short greedy pairs reached **51.25 and 53.27 output tok/s** across clients, including prefill and queueing.
+
+- **Quality** · Across 6,536 scored positions, agreement with MXFP4 went from 96.50% on P24 to 96.36% on P25 7d. Mean KL rose from 0.014779 to 0.017092. These measurements do not establish lossless inference.
+- **Sampling** · The current build honors `seed`. Changing concurrent request order can still change the output.
+- **Optional MTP depth cap** · All 16 greedy pairs matched. The cap reduced decode throughput by 2.85%, so it stays off.
+
+[Install P25](docs/INSTALL.md) · [Measurements and limitations](p25/README.md) · [Recalculate the results](p25/bench/replay.py) · [Raw counters and hashes](results/p25/)
+
+## P5.2 through P24 · historical comparison
+
+These versions share an 11-prompt workload. P25 used different prompts and is shown separately above.
+
 ![Prefill rose from 783 to 1,655 tokens/s across versions. Teal shows the earlier local checkpoint. Orange shows P23 and P24 with MiaAI Lab EXL3.](.github/prefill.svg)
 
 **2.11× prefill throughput** · 149.98 s at P5.2 and 70.92 s at P24 for the same 117,379 input tokens on two GB10 GPUs. Most of the speedup came before the switch to MiaAI Lab’s quant. P24 kept that throughput and accelerated decoding on Mia’s weights.
@@ -21,7 +39,7 @@
 - **Engine** · Two-way tensor parallelism over RoCE, two independent 262,144-token slots, FP8 KV, system and tool-prefix reuse.
 - **API** · OpenAI Chat Completions, streaming and tools at `http://127.0.0.1:8888/v1` with the alias `dgx-spark`.
 
-## Performance
+### Hardware and deployment
 
 Measured on two ASUS Ascent GX10 systems with NVIDIA GB10 GPUs. Historical runs include a separate local MTP draft module. The public launcher defaults to `--no-mtp`. Its compilation and CPU checks passed. GPU performance for that configuration remains unmeasured.
 
@@ -73,14 +91,17 @@ Sampling used temperature 0.7 and top_p 0.95. Going from one client to two raise
 git clone https://github.com/Alexbob0/mistral-5-flash-nemochonk-422b-2x-spark.git
 cd mistral-5-flash-nemochonk-422b-2x-spark
 python3 -B tools/progress.py    # version history and chart
-python3 -B tools/replay.py      # concurrency and quality checks
+python3 -B tools/replay.py      # P24 concurrency and quality checks
+python3 -B p25/bench/replay.py  # P25 paired decode, seed and quality checks
 ```
 
-Both commands run offline with Python 3.10+ and no weights. For inference, follow the [two-node installation guide](docs/INSTALL.md) to compile, download the pinned quant, validate both ranks and start the API.
+All three commands run offline with Python 3.10+ and no weights. For inference, follow the [two-node installation guide](docs/INSTALL.md) to compile, download the pinned quant, validate both ranks and start the API.
 
 ## Credits and source
 
 - **[MiaAI Lab](https://huggingface.co/Mia-AiLab)** produced the EXL3 quantization used by this recipe. The checkpoint, tokenizer and optional local draft weights are separate from this repository.
-- The [Zig engine](p24/src/src/families/mistral5/) and [CUDA kernels](p24/src/kernels/cuda/) build on [TensorFold](https://github.com/ashhart/TensorFold) and [David Kinnes’ Mistral 5 work](https://github.com/davidkinnes/TensorFold/tree/152b6032a873569beff4ec23c98a9cece6e025c4). The [review patches](review/) are already integrated.
+- The [Zig engine](p25/src/src/families/mistral5/) and [CUDA kernels](p25/src/kernels/cuda/) build on [TensorFold](https://github.com/ashhart/TensorFold) and [David Kinnes’ Mistral 5 work](https://github.com/davidkinnes/TensorFold/tree/152b6032a873569beff4ec23c98a9cece6e025c4). The [review patches](review/) are already integrated.
+
+- The optional [draft-depth policy](p25/src/src/families/mistral5/speed-policy.zig) comes from [awlx’s Mistral 5 Nano directory](https://github.com/awlx/dsv41-single-spark/tree/d7bbcc18afa3dd9082d70ff7fa7d9ae72a973fb2/mistral-5-nano). Flash keeps its own scheduler and two-slot TP2 implementation.
 
 [License](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
