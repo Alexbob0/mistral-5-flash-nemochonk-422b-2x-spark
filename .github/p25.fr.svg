@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="363" viewBox="0 0 1040 363" role="img" aria-labelledby="title desc">
+<title id="title">Préremplissage P25</title><desc id="desc">Moteur chaud, sans préfixe réutilisé · Deux créneaux · MTP local</desc>
+<rect width="1040" height="363" rx="18" fill="#101925"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="32" y="48" text-anchor="start" font-size="30" font-weight="700" fill="#f3f6fa">Préremplissage P25</text>
+<text x="1008" y="46" text-anchor="end" font-size="18" font-weight="700" fill="#68e1c4">7d   /   2 × GB10</text>
+<text x="32" y="83" text-anchor="start" font-size="19" font-weight="400" fill="#b8c6d6">Moteur chaud, sans préfixe réutilisé · Deux créneaux · MTP local</text>
+<path d="M32 105L1008 105" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="140" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Clients</text>
+<text x="245" y="140" text-anchor="end" font-size="18" font-weight="400" fill="#b8c6d6">Entrée</text>
+<text x="282" y="140" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Tokens/s en entrée</text>
+<text x="1008" y="140" text-anchor="end" font-size="18" font-weight="400" fill="#b8c6d6">Premier token</text>
+<text x="32" y="185" text-anchor="start" font-size="23" font-weight="700" fill="#f3f6fa">1</text>
+<text x="245" y="185" text-anchor="end" font-size="23" font-weight="400" fill="#f3f6fa">12 237</text>
+<rect x="282" y="165" width="451" height="22" rx="4" fill="#68e1c4"/>
+<text x="746" y="185" text-anchor="start" font-size="23" font-weight="700" fill="#68e1c4">2 535</text>
+<text x="1008" y="185" text-anchor="end" font-size="23" font-weight="400" fill="#f3f6fa">4,83 s</text>
+<text x="32" y="240" text-anchor="start" font-size="23" font-weight="700" fill="#f3f6fa">1</text>
+<text x="245" y="240" text-anchor="end" font-size="23" font-weight="400" fill="#f3f6fa">25 037</text>
+<rect x="282" y="220" width="449" height="22" rx="4" fill="#68e1c4"/>
+<text x="744" y="240" text-anchor="start" font-size="23" font-weight="700" fill="#68e1c4">2 524</text>
+<text x="1008" y="240" text-anchor="end" font-size="23" font-weight="400" fill="#f3f6fa">9,93 s</text>
+<text x="32" y="295" text-anchor="start" font-size="23" font-weight="700" fill="#f3f6fa">4</text>
+<text x="245" y="295" text-anchor="end" font-size="23" font-weight="400" fill="#f3f6fa">49 958</text>
+<rect x="282" y="275" width="421" height="22" rx="4" fill="#68e1c4"/>
+<text x="716" y="295" text-anchor="start" font-size="23" font-weight="700" fill="#68e1c4">2 363</text>
+<text x="1008" y="295" text-anchor="end" font-size="23" font-weight="400" fill="#f3f6fa">15,13 s</text>
+<text x="32" y="338" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Entrées cumulées par lot · Délai moyen avant le premier token</text>
+</g></svg>

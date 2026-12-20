@@ -8,6 +8,15 @@ The measured pair was two ASUS Ascent GX10 machines with 121 GiB usable unified 
 
 Use an isolated, trusted interconnect. Rank 0 listens on TCP 29500 for rank 1 on all interfaces. Restrict peer traffic to the two machines. The HTTP server has no authentication and the public build binds it to loopback. Keep the two hosts on the same revision and make sure no other model is using their unified memory.
 
+## Choose the build
+
+| Version | Build command | Output directory |
+|---|---|---|
+| P25 7d with the seed fix | `bash p25/rebuild.sh` | `replay-p25.XXXXXXXX` |
+| P24 for historical runs | `bash dual24/rebuild.sh` | `replay-p24.XXXXXXXX` |
+
+The commands below use P25. The optional draft cap defaults to off. [Wave 8](WAVE8.md) is a measured experiment with no public build target. For a CPU-only check of the charts and measurements, run `python3 -B tools/check.py` from the checkout.
+
 ## 1. Build on one host
 
 ```bash
@@ -64,6 +73,16 @@ curl -fsSN http://127.0.0.1:8888/v1/chat/completions \
 ```
 
 Use OpenAI Chat Completions with base URL `http://127.0.0.1:8888/v1`. Both `dgx-spark` and `NemoChonk-Flash-422B-A24B-Preview` work. Tools and streaming are supported. Reasoning defaults to on. Disable it with top-level `enable_thinking=false` or `reasoning_effort="none"`. There is no Responses endpoint. For remote use, forward the port from a client with `ssh -N -L 8888:127.0.0.1:8888 user@head`.
+
+## Check the P25 request options
+
+The following request uses a fixed seed and leaves the draft cap off. The server accepts signed 64-bit integers or `null` for `seed`. Batch membership and admission order can still affect the reply. The optional cap only applies to eligible greedy MTP rounds.
+
+```bash
+curl -fsS http://127.0.0.1:8888/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"dgx-spark","messages":[{"role":"user","content":"Suggest a short title for a book on bees."}],"temperature":0.7,"top_p":0.95,"seed":42,"tf_m5_speed_policy":false,"enable_thinking":false,"max_tokens":24}'
+```
 
 ## Run the synthetic tests
 

@@ -2,6 +2,10 @@
 
 [Overview](README.md) · [Per-request timings](results/prefill.csv) · [Decode runs](results/decode.csv) · [Recalculate the tables](tools/progress.py)
 
+## Wave 8 · 20 December 2026 · experiment only
+
+A compact MXFP8 cache for routed layers 12 and 16 reduced median time on a fixed 12,288-token block. The six-pair test yielded **+0.48%** throughput by median time and **−2.36%** by total time. The most likely token differed from P25 at 163 of 6,536 positions. The public engine stays on P25. [Timing chart and decision](docs/WAVE8.md) · [Data by rank](results/wave8/trials.csv)
+
 ## P25 7d · 20 December 2026
 
 P25 adds mixed-precision prefill kernels, overlapping shortcut work, FP8 reduction and TP protocol 6 to check execution settings on both ranks. It disables AR2 splitting during fused FP8 reduction. The API now applies a per-request seed and offers an opt-in adaptive MTP depth cap. The default keeps the existing confidence filter.
@@ -13,6 +17,8 @@ P25 adds mixed-precision prefill kernels, overlapping shortcut work, FP8 reducti
 On two GB10s the same 11 prompts took **149.98 s on P5.2**, **70.94 s on P20** and **70.92 s on P24**. That is a 2.11× increase in prefill throughput across the development history. P20 already achieved nearly all of it with the earlier local checkpoint. **MiaAI Lab’s EXL3 quantization enters at P23**. It improved agreement with the local reference while retaining most of the prefill performance. P24 focused on decode.
 
 Each prefill run processed 117,379 tokens in sequence without a prefix hit. FP32 below refers to indexed attention. Other operations use mixed precision. The version labels identify experiments from the 19 December 2026 campaign. Both P24 and P25 source snapshots are available.
+
+![Prefill history across the ten selected milestones](.github/prefill.svg)
 
 ## 1. Balance work between GPUs and within each warp
 

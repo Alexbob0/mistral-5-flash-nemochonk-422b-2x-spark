@@ -2,19 +2,45 @@
 
 **Quantification EXL3 3,0 bpw réalisée par [MiaAI Lab](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw).** Le moteur P25 lit directement les 36 fichiers de poids publiés par MiaAI Lab. Les optimisations de ce dépôt portent sur TensorFold, les noyaux CUDA, la répartition des calculs et la réutilisation des préfixes.
 
+[Installation](docs/INSTALL.md) · [Données de mesure](results/README.md) · [Étude de la wave 8](docs/WAVE8.md) · [English](README.md)
+
 ## P25 7d · version actuelle
+
+**Les débits mesurés incluent un module MTP local.** Le lancement public désactive MTP par défaut. Le débit GPU de cette configuration reste à mesurer.
+
+![Préremplissage P25 et temps moyen avant le premier token](.github/p25.fr.svg)
 
 Sur deux GB10 avec le module MTP local, le serveur a traité **2 535 tokens/s** sur une entrée de 12 237 tokens et **2 524 tokens/s** sur 25 037 tokens, sans réutilisation de préfixe. Avec quatre clients et deux créneaux, il a traité **2 363 tokens/s** sur 49 958 tokens au total. L’attente moyenne avant le premier token était de 15,13 s et l’intervalle maximal entre événements de streaming de 0,99 s.
 
-Le correctif `seed` permet de reproduire le test isolé. L’ordre d’arrivée des requêtes simultanées peut modifier le résultat. Le plafond optionnel de Nano reste désactivé. Les 16 paires de réponses sont identiques, mais ce plafond fait passer le débit de décodage de **44,72 à 43,44 tokens/s**. Les deux modes réussissent 10 des 12 exercices de justesse.
+## Un ou deux clients
+
+![Débit cumulé avec un ou deux clients](.github/throughput.fr.svg)
+
+Sur les quatre tâches courtes, les deux clients produisent ensemble **52,24 tokens/s** en génération gloutonne et **48,30 tokens/s** avec échantillonnage. Un seul client atteint respectivement 40,10 et 34,50 tokens/s. Chaque configuration a produit 512 tokens en un passage avant le correctif de graine. Le calcul inclut l’attente et le traitement de l’entrée.
+
+## Décodage avec préfixe en cache
+
+![Débit par tâche avec et sans plafond de profondeur MTP](.github/policy.fr.svg)
+
+Ce test distinct mesure les 127 tokens qui suivent le premier dans chaque réponse. Le correctif `seed` permet de reproduire le test isolé. L’ordre d’arrivée des requêtes simultanées peut modifier le résultat. Le plafond optionnel de Nano reste désactivé. Les 16 paires de réponses sont identiques, mais ce plafond fait passer le débit de décodage de **44,72 à 43,44 tokens/s**. Les deux modes réussissent 10 des 12 exercices de justesse.
+
+## Qualité et limite du test
+
+![Accord avec le premier choix du MXFP4 et divergence moyenne de P22 à la wave 8](.github/quality.fr.svg)
 
 Sur les 6 536 positions comparées au MXFP4, l’accord du premier choix passe de 96,50 % en P24 à 96,36 % en P25 7d. La KL moyenne passe de 0,014779 à 0,017092. On ne peut pas garantir une qualité identique. Les [mesures P25](p25/README.md) utilisent des entrées différentes pour le débit. Le graphique historique reste limité à P24.
 
+## Wave 8 · essai de cache compact
+
+![Les six paires de mesures et leurs deux ralentissements](.github/wave8.fr.svg)
+
+**P25 reste la version proposée.** Le cache compact des couches 12 et 16 mobilise environ 3,45 Gio de plus par machine. Sur le même bloc de 12 288 tokens, il gagne cinq paires sur six. Le débit calculé sur le temps médian progresse de 0,48 %, tandis que celui calculé sur la durée totale baisse de 2,36 %. Les deux ralentissements restent inclus. Ce test interne exclut le temps d’accès HTTP et la construction du cache.
+
+Le premier choix diffère de P25 sur 163 des 6 536 positions imposées. Il s’agit d’écarts entre tokens, sans indication directe sur la justesse des réponses. L’intervalle à 95 % de la variation de KL face au MXFP4 inclut zéro. Seules 93 positions proviennent de deux entrées longues. [Méthode et limites](docs/WAVE8.md) · [Données par paire](results/wave8/trials.csv)
+
 ## Historique de P5.2 à P24
 
-![Débit de préremplissage par version. Le quant de MiaAI Lab apparaît en orange à partir de P23.](.github/prefill.svg)
-
-## Progression du débit
+![Débit de préremplissage par version. Les poids de MiaAI Lab apparaissent en orange à partir de P23.](.github/prefill.fr.svg)
 
 Sur les 11 mêmes requêtes, soit 117 379 tokens sans cache, le temps de préremplissage est passé de **149,98 à 70,92 secondes**. Les premiers gains ont été obtenus sur l’ancien quant local. P23 et P24 utilisent le quant de MiaAI Lab.
 
@@ -39,12 +65,10 @@ Les deux GPU travaillent sur chaque requête. Deux conversations peuvent rester 
 ```bash
 git clone https://github.com/Alexbob0/mistral-5-flash-nemochonk-422b-2x-spark.git
 cd mistral-5-flash-nemochonk-422b-2x-spark
-python3 -B tools/progress.py
-python3 -B tools/replay.py
-python3 -B p25/bench/replay.py
+python3 -B tools/check.py
 ```
 
-Le troisième script vérifie les résultats P25. Les deux premiers scripts recalculent les mesures C1, C2 et C4, le rejeu C4 sans cache et les moyennes de KL et d’accord top-1 et top-5. Les quatre clients C4 partagent les deux créneaux du moteur.
+Cette commande utilise la bibliothèque standard de Python 3.10 ou plus récent. Elle recalcule les débits, vérifie les comparaisons de qualité et contrôle les douze graphiques sans envoyer de requête à un serveur. Pour régénérer les figures à partir des données, exécuter `python3 -B tools/charts.py --write`.
 
 ## Installer le moteur
 

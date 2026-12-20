@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="384" viewBox="0 0 1040 384" role="img" aria-labelledby="title desc">
+<title id="title">Aggregate HTTP throughput</title><desc id="desc">Four 128-token replies · Includes queueing, prefill and generation</desc>
+<rect width="1040" height="384" rx="18" fill="#101925"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="32" y="48" text-anchor="start" font-size="30" font-weight="700" fill="#f3f6fa">Aggregate HTTP throughput</text>
+<text x="1008" y="46" text-anchor="end" font-size="18" font-weight="700" fill="#68e1c4">P25 7d   /   tok/s</text>
+<text x="32" y="83" text-anchor="start" font-size="19" font-weight="400" fill="#b8c6d6">Four 128-token replies · Includes queueing, prefill and generation</text>
+<path d="M32 105L1008 105" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="171" text-anchor="start" font-size="21" font-weight="700" fill="#f3f6fa">Greedy</text>
+<text x="334" y="156" text-anchor="end" font-size="19" font-weight="400" fill="#92bfff">1 client</text>
+<rect x="356" y="138" width="401" height="20" rx="4" fill="#92bfff"/>
+<text x="771" y="156" text-anchor="start" font-size="21" font-weight="700" fill="#92bfff">40.10</text>
+<text x="334" y="192" text-anchor="end" font-size="19" font-weight="400" fill="#68e1c4">2 clients</text>
+<rect x="356" y="174" width="522" height="20" rx="4" fill="#68e1c4"/>
+<text x="892" y="192" text-anchor="start" font-size="21" font-weight="700" fill="#68e1c4">52.24</text>
+<text x="32" y="283" text-anchor="start" font-size="21" font-weight="700" fill="#f3f6fa">Sampled</text>
+<text x="334" y="268" text-anchor="end" font-size="19" font-weight="400" fill="#92bfff">1 client</text>
+<rect x="356" y="250" width="345" height="20" rx="4" fill="#92bfff"/>
+<text x="715" y="268" text-anchor="start" font-size="21" font-weight="700" fill="#92bfff">34.50</text>
+<text x="334" y="304" text-anchor="end" font-size="19" font-weight="400" fill="#68e1c4">2 clients</text>
+<rect x="356" y="286" width="483" height="20" rx="4" fill="#68e1c4"/>
+<text x="853" y="304" text-anchor="start" font-size="21" font-weight="700" fill="#68e1c4">48.30</text>
+<text x="32" y="358" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">512 output tokens per setting · One pass per configuration · Before the seed fix</text>
+</g></svg>

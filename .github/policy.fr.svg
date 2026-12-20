@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="436" viewBox="0 0 1040 436" role="img" aria-labelledby="title desc">
+<title id="title">Plafond de profondeur MTP</title><desc id="desc">Décodage glouton sur préfixe en cache · 4 paires par tâche · 127 tokens par réponse</desc>
+<rect width="1040" height="436" rx="18" fill="#101925"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="32" y="48" text-anchor="start" font-size="30" font-weight="700" fill="#f3f6fa">Plafond de profondeur MTP</text>
+<text x="1008" y="46" text-anchor="end" font-size="18" font-weight="700" fill="#68e1c4">P25   /   tok/s</text>
+<text x="32" y="83" text-anchor="start" font-size="19" font-weight="400" fill="#b8c6d6">Décodage glouton sur préfixe en cache · 4 paires par tâche · 127 tokens par réponse</text>
+<path d="M32 105L1008 105" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="144" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Médianes</text>
+<text x="832" y="144" text-anchor="end" font-size="18" font-weight="700" fill="#68e1c4">Sans plafond</text>
+<text x="1006" y="144" text-anchor="end" font-size="18" font-weight="700" fill="#ffba74">Avec plafond</text>
+<path d="M225 158L225 327" stroke="#2c3b4e" stroke-width="1"/>
+<text x="225" y="144" text-anchor="middle" font-size="17" font-weight="400" fill="#b8c6d6">35</text>
+<path d="M315 158L315 327" stroke="#2c3b4e" stroke-width="1"/>
+<text x="315" y="144" text-anchor="middle" font-size="17" font-weight="400" fill="#b8c6d6">40</text>
+<path d="M405 158L405 327" stroke="#2c3b4e" stroke-width="1"/>
+<text x="405" y="144" text-anchor="middle" font-size="17" font-weight="400" fill="#b8c6d6">45</text>
+<path d="M495 158L495 327" stroke="#2c3b4e" stroke-width="1"/>
+<text x="495" y="144" text-anchor="middle" font-size="17" font-weight="400" fill="#b8c6d6">50</text>
+<path d="M585 158L585 327" stroke="#2c3b4e" stroke-width="1"/>
+<text x="585" y="144" text-anchor="middle" font-size="17" font-weight="400" fill="#b8c6d6">55</text>
+<path d="M675 158L675 327" stroke="#2c3b4e" stroke-width="1"/>
+<text x="675" y="144" text-anchor="middle" font-size="17" font-weight="400" fill="#b8c6d6">60</text>
+<text x="32" y="185" text-anchor="start" font-size="21" font-weight="400" fill="#f3f6fa">Français</text>
+<path d="M225 169L675 169" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="297" cy="169" r="7" fill="#68e1c4"/>
+<text x="832" y="185" text-anchor="end" font-size="22" font-weight="700" fill="#68e1c4">39,02</text>
+<path d="M225 185L675 185" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="298" cy="185" r="7" fill="#ffba74"/>
+<text x="1006" y="185" text-anchor="end" font-size="22" font-weight="700" fill="#ffba74">39,04</text>
+<text x="32" y="229" text-anchor="start" font-size="21" font-weight="400" fill="#f3f6fa">Anglais</text>
+<path d="M225 213L675 213" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="352" cy="213" r="7" fill="#68e1c4"/>
+<text x="832" y="229" text-anchor="end" font-size="22" font-weight="700" fill="#68e1c4">42,06</text>
+<path d="M225 229L675 229" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="312" cy="229" r="7" fill="#ffba74"/>
+<text x="1006" y="229" text-anchor="end" font-size="22" font-weight="700" fill="#ffba74">39,84</text>
+<text x="32" y="273" text-anchor="start" font-size="21" font-weight="400" fill="#f3f6fa">Python</text>
+<path d="M225 257L675 257" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="374" cy="257" r="7" fill="#68e1c4"/>
+<text x="832" y="273" text-anchor="end" font-size="22" font-weight="700" fill="#68e1c4">43,27</text>
+<path d="M225 273L675 273" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="377" cy="273" r="7" fill="#ffba74"/>
+<text x="1006" y="273" text-anchor="end" font-size="22" font-weight="700" fill="#ffba74">43,45</text>
+<text x="32" y="317" text-anchor="start" font-size="21" font-weight="400" fill="#f3f6fa">Copie de code</text>
+<path d="M225 301L675 301" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="660" cy="301" r="7" fill="#68e1c4"/>
+<text x="832" y="317" text-anchor="end" font-size="22" font-weight="700" fill="#68e1c4">59,15</text>
+<path d="M225 317L675 317" stroke="#2c3b4e" stroke-width="1"/>
+<circle cx="590" cy="317" r="7" fill="#ffba74"/>
+<text x="1006" y="317" text-anchor="end" font-size="22" font-weight="700" fill="#ffba74">55,25</text>
+<path d="M32 341L1008 341" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="378" text-anchor="start" font-size="22" font-weight="700" fill="#f3f6fa">Débit cumulé</text>
+<text x="832" y="378" text-anchor="end" font-size="23" font-weight="700" fill="#68e1c4">44,72</text>
+<text x="1006" y="378" text-anchor="end" font-size="23" font-weight="700" fill="#ffba74">43,44</text>
+<text x="32" y="411" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Même texte pour les 16 paires · Plafond désactivé par défaut</text>
+</g></svg>

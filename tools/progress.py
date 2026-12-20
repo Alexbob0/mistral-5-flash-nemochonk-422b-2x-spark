@@ -57,31 +57,8 @@ def measure():
 
 
 def chart(scores):
-    names = ["P5.2", "P6 V3", "P8", "P9", "P12", "P14 large", "P18 small", "P20", "P23", "P24"]
-    svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="362" viewBox="0 0 1200 362" role="img" aria-labelledby="title desc">',
-           '<title id="title">Mistral 5 Flash prefill throughput on two GB10 GPUs</title>',
-           '<desc id="desc">Selected versions from 783 to 1,655 tokens per second. MiaAI Lab EXL3 starts at P23.</desc>',
-           '<rect width="1200" height="362" rx="18" fill="#101925"/>',
-           '<rect x="938" y="12" width="250" height="338" rx="12" fill="#2c2827"/>',
-           '<g font-family="DejaVu Sans, Arial, sans-serif">']
-    def label(x, y, text, size, color, weight=400, anchor="middle"):
-        svg.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}" font-weight="{weight}" fill="{color}">{text}</text>')
-    label(32, 46, "Prefill · tokens/s", 28, "#f5f8fc", 700, "start")
-    label(32, 78, "11 prompts  /  117,379 input tokens  /  no prefix hits", 18, "#bbc8d8", 400, "start")
-    label(914, 46, "Earlier local quant", 21, "#83dece", 700, "end")
-    label(1063, 46, "MiaAI Lab", 22, "#ffbd72", 700)
-    label(1063, 77, "EXL3 · 3.0 bpw", 18, "#fbdabc")
-    for y in (138,193,248,303):
-        svg.append(f'<path d="M32 {y}H1168" stroke="#92a5ba" stroke-opacity="0.18"/>')
-    for i, name in enumerate(names):
-        x = 81 + 112*i if i < 8 else 1006 + 113*(i-8)
-        height = round(scores[name]*0.11, 1)
-        y = round(303-height, 1)
-        color = "#6bd5c3" if i < 8 else "#ffb664"
-        svg.append(f'<path d="M{x-35} 303 V{y+5:.1f} q0 -5 5 -5 h60 q5 0 5 5 V303Z" fill="{color}"/>')
-        label(x, round(y-12, 1), f"{scores[name]:,.0f}", 22, "#f5f8fc", 700)
-        label(x, 332, name.replace("large","L").replace("small","S"), 19, color, 700)
-    return "\n".join(svg + ["</g>", "</svg>", ""])
+    from charts import history
+    return history(scores)
 
 
 if __name__ == "__main__":

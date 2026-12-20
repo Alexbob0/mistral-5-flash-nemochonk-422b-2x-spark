@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="430" viewBox="0 0 1040 430" role="img" aria-labelledby="title desc">
+<title id="title">Accord avec le MXFP4</title><desc id="desc">204 cas · 6 536 positions imposées · Même référence pour toutes les versions</desc>
+<rect width="1040" height="430" rx="18" fill="#101925"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="32" y="48" text-anchor="start" font-size="30" font-weight="700" fill="#f3f6fa">Accord avec le MXFP4</text>
+<text x="1008" y="46" text-anchor="end" font-size="18" font-weight="700" fill="#68e1c4">P22 → Wave 8</text>
+<text x="32" y="83" text-anchor="start" font-size="19" font-weight="400" fill="#b8c6d6">204 cas · 6 536 positions imposées · Même référence pour toutes les versions</text>
+<path d="M32 105L1008 105" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="144" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Version</text>
+<text x="218" y="144" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">KL moyenne en nats · Plus bas = mieux</text>
+<text x="1008" y="144" text-anchor="end" font-size="18" font-weight="400" fill="#b8c6d6">Accord top 1</text>
+<text x="32" y="188" text-anchor="start" font-size="21" font-weight="700" fill="#92bfff">P22</text>
+<rect x="218" y="170" width="458" height="20" rx="4" fill="#92bfff"/>
+<text x="690" y="188" text-anchor="start" font-size="20" font-weight="400" fill="#f3f6fa">0,026931</text>
+<text x="1008" y="188" text-anchor="end" font-size="22" font-weight="700" fill="#92bfff">94,72 %</text>
+<text x="32" y="233" text-anchor="start" font-size="21" font-weight="700" fill="#92bfff">P23</text>
+<rect x="218" y="215" width="254" height="20" rx="4" fill="#92bfff"/>
+<text x="486" y="233" text-anchor="start" font-size="20" font-weight="400" fill="#f3f6fa">0,014920</text>
+<text x="1008" y="233" text-anchor="end" font-size="22" font-weight="700" fill="#92bfff">96,57 %</text>
+<text x="32" y="278" text-anchor="start" font-size="21" font-weight="700" fill="#92bfff">P24</text>
+<rect x="218" y="260" width="251" height="20" rx="4" fill="#92bfff"/>
+<text x="483" y="278" text-anchor="start" font-size="20" font-weight="400" fill="#f3f6fa">0,014779</text>
+<text x="1008" y="278" text-anchor="end" font-size="22" font-weight="700" fill="#92bfff">96,50 %</text>
+<text x="32" y="323" text-anchor="start" font-size="21" font-weight="700" fill="#68e1c4">P25 7d</text>
+<rect x="218" y="305" width="291" height="20" rx="4" fill="#68e1c4"/>
+<text x="523" y="323" text-anchor="start" font-size="20" font-weight="400" fill="#f3f6fa">0,017092</text>
+<text x="1008" y="323" text-anchor="end" font-size="22" font-weight="700" fill="#68e1c4">96,36 %</text>
+<text x="32" y="368" text-anchor="start" font-size="21" font-weight="700" fill="#ffba74">Wave 8</text>
+<rect x="218" y="350" width="292" height="20" rx="4" fill="#ffba74"/>
+<text x="524" y="368" text-anchor="start" font-size="20" font-weight="400" fill="#f3f6fa">0,017150</text>
+<text x="1008" y="368" text-anchor="end" font-size="22" font-weight="700" fill="#ffba74">96,24 %</text>
+<text x="32" y="406" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">P22 utilise l’ancien modèle quantifié · MiaAI Lab dès P23 · Wave 8 expérimentale</text>
+</g></svg>

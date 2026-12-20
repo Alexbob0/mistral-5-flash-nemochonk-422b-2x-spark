@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="511" viewBox="0 0 1040 511" role="img" aria-labelledby="title desc">
+<title id="title">Wave 8 · Paired prefill times</title><desc id="desc">Same 12,288-token block · Slower rank per trial · Lower is better</desc>
+<rect width="1040" height="511" rx="18" fill="#101925"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="32" y="48" text-anchor="start" font-size="30" font-weight="700" fill="#f3f6fa">Wave 8 · Paired prefill times</text>
+<text x="1008" y="46" text-anchor="end" font-size="18" font-weight="700" fill="#68e1c4">L12 + L16   /   ms</text>
+<text x="32" y="83" text-anchor="start" font-size="19" font-weight="400" fill="#b8c6d6">Same 12,288-token block · Slower rank per trial · Lower is better</text>
+<path d="M32 105L1008 105" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="145" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Pair</text>
+<text x="790" y="145" text-anchor="end" font-size="19" font-weight="700" fill="#68e1c4">P25 7d</text>
+<text x="1006" y="145" text-anchor="end" font-size="19" font-weight="700" fill="#ffba74">Compact</text>
+<path d="M126 162L126 394" stroke="#2c3b4e" stroke-width="1"/>
+<text x="126" y="145" text-anchor="middle" font-size="18" font-weight="400" fill="#b8c6d6">4,500</text>
+<path d="M301 162L301 394" stroke="#2c3b4e" stroke-width="1"/>
+<text x="301" y="145" text-anchor="middle" font-size="18" font-weight="400" fill="#b8c6d6">5,000</text>
+<path d="M476 162L476 394" stroke="#2c3b4e" stroke-width="1"/>
+<text x="476" y="145" text-anchor="middle" font-size="18" font-weight="400" fill="#b8c6d6">5,500</text>
+<path d="M651 162L651 394" stroke="#2c3b4e" stroke-width="1"/>
+<text x="651" y="145" text-anchor="middle" font-size="18" font-weight="400" fill="#b8c6d6">6,000</text>
+<text x="32" y="188" text-anchor="start" font-size="20" font-weight="400" fill="#b8c6d6">01</text>
+<path d="M180 174L612 188" stroke="#8190a3" stroke-width="2"/>
+<circle cx="180" cy="174" r="7" fill="#68e1c4"/>
+<circle cx="612" cy="188" r="7" fill="#ffba74"/>
+<text x="790" y="188" text-anchor="end" font-size="21" font-weight="700" fill="#68e1c4">4,655.2</text>
+<text x="1006" y="188" text-anchor="end" font-size="21" font-weight="700" fill="#ffba74">5,888.2</text>
+<text x="32" y="227" text-anchor="start" font-size="20" font-weight="400" fill="#b8c6d6">02</text>
+<path d="M178 213L172 227" stroke="#8190a3" stroke-width="2"/>
+<circle cx="178" cy="213" r="7" fill="#68e1c4"/>
+<circle cx="172" cy="227" r="7" fill="#ffba74"/>
+<text x="790" y="227" text-anchor="end" font-size="21" font-weight="700" fill="#68e1c4">4,648.3</text>
+<text x="1006" y="227" text-anchor="end" font-size="21" font-weight="700" fill="#ffba74">4,632.6</text>
+<text x="32" y="266" text-anchor="start" font-size="20" font-weight="400" fill="#b8c6d6">03</text>
+<path d="M182 252L170 266" stroke="#8190a3" stroke-width="2"/>
+<circle cx="182" cy="252" r="7" fill="#68e1c4"/>
+<circle cx="170" cy="266" r="7" fill="#ffba74"/>
+<text x="790" y="266" text-anchor="end" font-size="21" font-weight="700" fill="#68e1c4">4,659.4</text>
+<text x="1006" y="266" text-anchor="end" font-size="21" font-weight="700" fill="#ffba74">4,626.9</text>
+<text x="32" y="305" text-anchor="start" font-size="20" font-weight="400" fill="#b8c6d6">04</text>
+<path d="M178 291L170 305" stroke="#8190a3" stroke-width="2"/>
+<circle cx="178" cy="291" r="7" fill="#68e1c4"/>
+<circle cx="170" cy="305" r="7" fill="#ffba74"/>
+<text x="790" y="305" text-anchor="end" font-size="21" font-weight="700" fill="#68e1c4">4,648.5</text>
+<text x="1006" y="305" text-anchor="end" font-size="21" font-weight="700" fill="#ffba74">4,625.7</text>
+<text x="32" y="344" text-anchor="start" font-size="20" font-weight="400" fill="#b8c6d6">05</text>
+<path d="M336 330L175 344" stroke="#8190a3" stroke-width="2"/>
+<circle cx="336" cy="330" r="7" fill="#68e1c4"/>
+<circle cx="175" cy="344" r="7" fill="#ffba74"/>
+<text x="790" y="344" text-anchor="end" font-size="21" font-weight="700" fill="#68e1c4">5,099.0</text>
+<text x="1006" y="344" text-anchor="end" font-size="21" font-weight="700" fill="#ffba74">4,641.1</text>
+<text x="32" y="383" text-anchor="start" font-size="20" font-weight="400" fill="#b8c6d6">06</text>
+<path d="M176 369L169 383" stroke="#8190a3" stroke-width="2"/>
+<circle cx="176" cy="369" r="7" fill="#68e1c4"/>
+<circle cx="169" cy="383" r="7" fill="#ffba74"/>
+<text x="790" y="383" text-anchor="end" font-size="21" font-weight="700" fill="#68e1c4">4,641.8</text>
+<text x="1006" y="383" text-anchor="end" font-size="21" font-weight="700" fill="#ffba74">4,623.0</text>
+<path d="M32 407L1008 407" stroke="#2c3b4e" stroke-width="1"/>
+<text x="32" y="449" text-anchor="start" font-size="21" font-weight="700" fill="#f3f6fa">Median rate</text>
+<text x="455" y="449" text-anchor="end" font-size="25" font-weight="700" fill="#68e1c4">+0.48%</text>
+<text x="541" y="449" text-anchor="start" font-size="21" font-weight="700" fill="#f3f6fa">Aggregate rate</text>
+<text x="964" y="449" text-anchor="end" font-size="25" font-weight="700" fill="#ffba74">−2.36%</text>
+<text x="32" y="487" text-anchor="start" font-size="18" font-weight="400" fill="#b8c6d6">Compact cache wins 5 of 6 pairs · Both slow trials included</text>
+</g></svg>
