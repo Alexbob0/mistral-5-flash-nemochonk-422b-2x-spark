@@ -2,10 +2,11 @@
 
 [Main results](../RESULTS.md) · [P25](../p25/README.md) · [Wave 8](../docs/WAVE8.md) · [Version history](../CHANGELOG.md)
 
-Run `python3 -B tools/check.py` from the repository root with Python 3.10 or later. It checks all six figures in English and French and runs the offline measurement checks. No model, GPU, network call or Python package installation is required.
+Run `python3 -B tools/check.py` from the repository root with Python 3.10 or later. It checks all eight figures in English and French and runs the offline measurement checks. No model, GPU, network call or Python package installation is required.
 
 | Dataset | Measurement | Files |
 |---|---|---|
+| [Full performance history](history/README.md) | From W1 MXFP4 to P25 and the Wave 8 trial | [Decode](../.github/history-decode.svg) · [Prefill](../.github/history-prefill.svg) |
 | P25 7d before the seed fix | One HTTP pass per configuration, cold prefixes on a warm engine | [Workloads and counters](p25/7d.json) · [KL summaries](p25/kl.json) |
 | P25 after the fix | Cached greedy decode with and without the MTP depth cap | [16 pairs](p25/pairs.json) · [12 exact-answer tasks](p25/quality.json) |
 | P25 API | Invalid parameters, prefix reuse, seed handling and request order | [API](p25/api.json) · [Probe](p25/probe.json) · [Sampling](p25/sampling-order.json) · [Long greedy](p25/order.json) |

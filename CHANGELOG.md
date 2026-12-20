@@ -1,5 +1,7 @@
 # How Mistral 5 Flash got faster
 
+[Full decode history](.github/history-decode.svg) · [Full prefill history](.github/history-prefill.svg) · [MXFP4 baseline and timing protocols](results/history/README.md)
+
 [Overview](README.md) · [Per-request timings](results/prefill.csv) · [Decode runs](results/decode.csv) · [Recalculate the tables](tools/progress.py)
 
 ## Wave 8 · 20 December 2026 · experiment only

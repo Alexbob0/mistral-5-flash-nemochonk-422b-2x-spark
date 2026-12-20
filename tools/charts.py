@@ -222,13 +222,15 @@ def wave8(fr):
 
 
 def render(write=False):
+    from history import overview
     from progress import measure
     from wave8 import verify
     verify()
     with redirect_stdout(io.StringIO()):
         scores = measure()
     plots = {"p25": prefill, "prefill": lambda fr: history(scores, fr), "throughput": clients,
-             "policy": policy, "quality": quality, "wave8": wave8}
+             "policy": policy, "quality": quality, "wave8": wave8,
+             "history-prefill": lambda fr: overview(fr, False), "history-decode": lambda fr: overview(fr, True)}
     for fr in (False, True):
         for name, plot in plots.items():
             dest = OUT / (name + (".fr.svg" if fr else ".svg"))

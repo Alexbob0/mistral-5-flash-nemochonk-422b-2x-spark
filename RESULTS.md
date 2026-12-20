@@ -1,5 +1,7 @@
 # Measurements on two GB10 GPUs
 
+[Full decode history](.github/history-decode.svg) · [Full prefill history](.github/history-prefill.svg) · [MXFP4 baseline and timing protocols](results/history/README.md)
+
 [Overview](README.md) · [Data index](results/README.md) · [Wave 8](docs/WAVE8.md) · [Install](docs/INSTALL.md)
 
 All HTTP measurements used two GB10 GPUs and the separate local MTP draft pack. The public checkpoint alone has no published GPU baseline here. Prefill counts uncached input tokens per second of server prefill work. Aggregate HTTP rates count output tokens per second of client wall time. Decode-only rates exclude the first token and use server decode time.

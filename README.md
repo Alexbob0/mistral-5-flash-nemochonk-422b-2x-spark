@@ -18,9 +18,21 @@
 
 **2,535 input tok/s** on a 12,237-token request with no cache hit and **44.72 decode tok/s** in a separate cached greedy test. Both runs used two ASUS Ascent GX10 systems with a local MTP draft pack. The [public installation](docs/INSTALL.md) uses the original checkpoint and defaults to `--no-mtp`. It passed build and CPU checks. Its GPU throughput remains unmeasured.
 
-![P25 prefill at 12,237, 25,037 and 49,958 input tokens, with mean time to first token](.github/p25.svg)
+P25 recovered the embedded code on both the 12,237-token and 25,037-token inputs. The first token arrived after **4.83 s** and **9.93 s**, respectively. Four clients shared two slots with a longest streaming gap of **0.99 s**. A separate follow-up reused **12,288 tokens**.
 
-Both single-client runs recovered the embedded code. The first token arrived after **4.83 s** and **9.93 s**, respectively. Four clients shared two slots with a longest streaming gap of **0.99 s**. A separate follow-up reused **12,288 tokens**.
+## Decode and prefill from the MXFP4 baseline
+
+The earliest two-host setup used **MXFP4 for W1 and EXL3 K3 for W2**. The first recorded French decode rate was **25.99 tok/s** with NCCL and fixed MTP. The first prefill record was **486.5 tok/s** on 11,878 input tokens at P4. These are different runs. Compare rows within each numbered test because prompts, timing methods and cache state changed between campaigns.
+
+[Decode in full size](.github/history-decode.svg) · [Prefill in full size](.github/history-prefill.svg) · [Protocols and data](results/history/README.md)
+
+### Decode
+
+![Decode rates from the MXFP4 NCCL baseline through the P25 request seed fix, grouped by protocol](.github/history-decode.svg)
+
+### Prefill
+
+![Prefill from P4 MXFP4 to P25 and the Wave 8 experiment. Asterisks mark failed retrieval tests.](.github/history-prefill.svg)
 
 ## What to run
 
@@ -37,23 +49,17 @@ Use OpenAI Chat Completions at `http://127.0.0.1:8888/v1` with model `dgx-spark`
 
 Two clients produced **52.24 output tok/s** in greedy mode and **48.30 tok/s** with sampling. Each setting ran once on the same four tasks before the seed fix. These rates include the time spent waiting and processing prompts.
 
-![One client versus two clients on the P25 7d HTTP workload](.github/throughput.svg)
-
 With a fully cached prompt, the optional Nano draft cap reduced single-stream decode throughput from **44.72 to 43.44 tok/s**. All 16 pairs returned matching text. The cap stays off. [Per-task chart and API checks](p25/README.md) · [Measurement details](RESULTS.md)
 
 ## Quality and Wave 8
 
 P25 7d agreed with the MXFP4 reference on **96.36%** of 6,536 scored positions. The 204 cases include just two long prompts. Top-1 agreement measures how often two models predict the same next token. Answer correctness requires a separate check. Both draft settings passed 10 of 12 separate exact-answer tasks.
 
-![Mean KL and top-1 agreement with the MXFP4 reference from P22 through Wave 8](.github/quality.svg)
-
 **Wave 8 remains experimental.** The compact expert cache won five of six pairs on a fixed block. Throughput rose **0.48%** by median time and fell **2.36%** across all runs. It also changed the first choice at **163 positions** relative to P25. The public engine keeps the P25 path. [Paired timings and quality analysis](docs/WAVE8.md)
 
 ## Earlier versions
 
-P5.2 took 149.98 s and P24 took 70.92 s for the same 117,379 input tokens, a **2.11×** increase in throughput. P25 used different prompts. Its rates are plotted separately above.
-
-![P5.2 through P24 prefill throughput rose from 783 to 1,655 tokens per second on a fixed workload](.github/prefill.svg)
+P5.2 took 149.98 s and P24 took 70.92 s for the same 117,379 input tokens, a **2.11×** increase in throughput. P25 used different prompts. The chart separates those measurements.
 
 [All optimization steps](CHANGELOG.md) · [P23 and P24 decode comparison](RESULTS.md) · [P24 source review](REVIEW.md)
 

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def verify_docs():
     count = 0
     figures = set()
-    for folder in (".", "docs", "p25", "results"):
+    for folder in (".", "docs", "p25", "results", "results/history"):
         for doc in (ROOT / folder).glob("*.md"):
             # Upstream license inventory also describes files outside this source snapshot.
             if doc.name == "THIRD_PARTY_NOTICES.md":
