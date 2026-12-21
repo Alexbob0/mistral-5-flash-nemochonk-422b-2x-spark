@@ -26,19 +26,22 @@ Les mesures utilisent un pack MTP local. La version publique sans MTP a passé l
 |---|---:|
 | Préremplissage à froid, 100 056 tokens | 2 616 tokens/s |
 | Fin de requête modifiée, 99 984 tokens réutilisés sur 100 088 | 299 ms avant le premier contenu |
-| Quatre clients, 192 tokens de sortie chacun | 82,28 tokens/s en code échantillonné et 110,93 en JSON glouton, cumulés |
+| Quatre clients à froid, 192 tokens de sortie chacun | 82,28 tokens/s en code échantillonné et 110,93 en JSON glouton, cumulés |
+| Quatre clients, 50 % des entrées en cache | Médiane sur trois essais de 92,70 tokens/s en code et 118,47 en JSON |
 | Dix projets après redémarrage | 240 360 tokens réutilisés, premier contenu en 243 à 380 ms |
 | 6 536 positions comparées au MXFP4 natif | 96,04 % d’accord top‑1, KL moyenne de 0,017319 |
 
-Les quatre créneaux partagent **1 048 576 tokens**. La plus longue entrée de cette série Q45 en comptait 100 088. L’évaluation de qualité inclut seulement deux conversations au-delà de 2 048 tokens. Q44 avait obtenu des débits supérieurs avec quatre clients et des préfixes partiellement en cache.
+Les quatre créneaux partagent **1 048 576 tokens**. La plus longue entrée de cette série Q45 en comptait 100 088. L’évaluation de qualité inclut seulement deux conversations au-delà de 2 048 tokens. À nombre de tokens en cache identique, la mesure unique de Q44 dépasse les médianes de Q45. [Détail des 18 lots](results/q45/warm.csv).
 
 Un arrêt coordonné enregistre les préfixes admissibles, de 16 384 à 147 456 tokens. Les deux rangs valident une copie avant de remplacer le contexte actif. Le test avec une copie manquante sur le second nœud a réussi à froid, puis en cache. Les [mesures et limites](results/q45/README.md) détaillent le protocole.
 
-## Q46 sur CPU
+## Q46 sur CPU et GPU
 
 Sur 99 dépôts publics apparentés, huit décrivent une variante qui retire les colonnes W2 entièrement nulles. Le décompte local donne **22 145 703 canaux nuls**, soit 16,76 %. Les trois largeurs fixes de Q45 imposent aussi d’écarter au moins 176 006 colonnes W2 non nulles.
 
-Le prototype Q46 garde les échelles d’origine et compacte chaque expert séparément. Sur la couche 12, les deux alignements testés conservent les 786 432 valeurs de sortie calculées sur un même vecteur. Avec un alignement à 32, le stockage estimé baisse de 19,03 et 36,53 Mio sur les deux rangs pour cette couche. Les [mesures CPU](experiments/q46/README.md) restent séparées de la production. Le débit GPU et l’écart de qualité restent à mesurer.
+Sur la couche 12, les deux alignements du [prototype CPU](experiments/q46/README.md) conservent les 786 432 valeurs calculées sur un vecteur. Avec un alignement à 32, le stockage théorique baisse de 19,03 et 36,53 Mio par rang pour cette couche. Le GPU utilise aussi des tables et des tampons temporaires.
+
+Sur les [deux GB10](experiments/q46/GPU.md), quatre vecteurs par expert donnent un écart absolu maximal de 4,77 × 10⁻⁷ face au calcul natif en FP32. La meilleure variante compressée prend 167 à 169 µs par groupe de huit experts, contre 129 à 131 µs pour Q45. Elle reste expérimentale. La qualité des réponses et le débit du modèle complet en Q46 restent à évaluer.
 
 ## Archives
 

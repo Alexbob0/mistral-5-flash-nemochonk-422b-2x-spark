@@ -8,7 +8,13 @@
 
 [Session data and quality](results/q45/README.md) · [Build requirements](q45/README.md) · [Q46 compression experiment](experiments/q46/README.md)
 
-Q45 processed 100,056 uncached tokens in 38.24 seconds and reused all 240,360 tokens across ten project histories after a controlled restart. Four-client throughput reached 82.28 tok/s for sampled code and 110.93 for greedy JSON. Both figures are lower than the partially cached Q44 runs. The new build matched the archived Q44 KL aggregates over 6,536 scored positions.
+Q45 processed 100,056 uncached tokens in 38.24 seconds and reused all 240,360 tokens across ten project histories after a controlled restart. Four-client throughput reached 82.28 tok/s for sampled code and 110.93 for greedy JSON. With the same prompt hashes and cached input counts as Q44, [three Q45 repetitions](results/q45/warm.csv) reached medians of 92.70 and 118.47 tok/s. Both are below Q44’s single recorded run. The new build matched the archived Q44 KL aggregates over 6,536 scored positions.
+
+## Q46
+
+[GPU timings and error measurements](experiments/q46/GPU.md) · [Per-group samples](experiments/q46/gpu-data/)
+
+For a group of eight L12 experts, the fastest compressed prototype took 167.14 and 169.02 µs on two GB10 hosts. The Q45 kernels took 128.80 and 130.98 µs. The compact path matched the native FP32 calculation with relative L2 error 1.47 × 10⁻⁷. The workload excludes routing, transport and the other layers.
 
 ## Q26
 

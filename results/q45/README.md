@@ -19,7 +19,7 @@ Q44 used a weaker substring check for the code. Four of its first visits require
 
 ## Throughput
 
-One pass per condition. Cold means no reused prompt tokens on a running server. Input throughput divides the prompt length by server prefill time. The short output test divides 768 generated tokens by elapsed batch time including prefill.
+One pass per initial condition, followed by three repetitions with partial prefix reuse. Cold means no reused prompt tokens on a running server. Input throughput divides the prompt length by server prefill time. The short output test divides 768 generated tokens by elapsed batch time including prefill.
 
 | Uncached input | Prefill | Input tok/s | Decode tok/s |
 |---|---:|---:|---:|
@@ -34,6 +34,17 @@ Editing the tail of the second input left 104 of 100,088 tokens to compute. Firs
 | JSON · greedy | 116/232 | 121.71 | 0/232 | 110.93 |
 
 The cache states differ. Q44 timings also precede its last server rebuild. These observations cannot isolate a change in decoder performance. No throughput in TFLOPS was measured.
+
+### Repeated four-client measurements
+
+The [repeat client](../../q45/warm.py) ran one, two and then four clients on the same task. Each sequence ran three times. We checked all 18 batches against the archived Q44 input hashes and counts of cached tokens. No additional requests were observed. On an idle test instance, run `python3 -B q45/warm.py` from the repository root. See [all runs](warm.csv).
+
+| Four clients | Input cached | Trial 1 | Trial 2 | Trial 3 | Median tok/s | Earlier Q44, one run |
+|---|---:|---:|---:|---:|---:|---:|
+| Sampled code | 105/210 | 89.66 | 92.70 | 92.79 | 92.70 | 98.22 |
+| Greedy JSON | 116/232 | 104.73 | 118.47 | 120.19 | 118.47 | 121.71 |
+
+The gap is smaller with matched prefix reuse. Q44 was measured earlier and sampled completions can differ. These observations describe elapsed throughput and do not establish a causal slowdown.
 
 ## Quality
 

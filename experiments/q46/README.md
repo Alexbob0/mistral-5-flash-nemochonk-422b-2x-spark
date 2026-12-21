@@ -1,4 +1,6 @@
-# Q46 · Compact MXFP4 experts on CPU
+# Q46 · Compact MXFP4 experts on CPU and GPU
+
+[GPU measurements](GPU.md) · [Raw CUDA timings](gpu-data/) · [CPU results](#cpu-results)
 
 **Experimental.** The Q45 service still runs its original 33 EXL3 and three fixed-width MXFP4 expert layers. This experiment targets the [native MXFP4 checkpoint](https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview). It does not edit the checkpoint, the router or the deployed kernels.
 
@@ -49,4 +51,4 @@ The [repository inventory](repos.csv) covers 99 related public Hugging Face repo
 
 Eight repositories describe a variant that removes exact W2 zeros. [Modcall](https://huggingface.co/Modcall/NemoChonk-Flash-422B-A24B-Preview-FITQ-t3/blob/main/fitq_t3/manifest.json) and its [sibling](https://huggingface.co/Modcall/NemoChonk-Flash-422B-A24B-Preview-abliterated-FITQ-t3) compact before 3-bit encoding. The first manifest matched 18,944 live counts and 128-aligned widths, including MTP. [MrKingLollipop](https://huggingface.co/MrKingLollipop/NemoChonk-Flash-422B-A24B-MLX-oQh2-Compact/blob/main/compaction_report.json) matched all 37 layer totals. The [BF16](https://huggingface.co/pastashrimps/NemoChonk-Flash-422B-A24B-Uncensored-MLX-ZeroPruned-MXFP4-BF16-Vision-MTP), [8-bit](https://huggingface.co/pastashrimps/NemoChonk-Flash-422B-A24B-Uncensored-MLX-ZeroPruned-MXFP4-8bit-Vision-MTP) and [oQ4e](https://huggingface.co/pastashrimps/NemoChonk-Flash-422B-A24B-Uncensored-MLX-ZeroPruned-oQ4e-Vision-MTP) ZeroPruned releases use a modified MLX base. [botdevhq](https://huggingface.co/botdevhq/Mistral-5-Flash-422B-MLX-256GB) redistributes precision. [infosave](https://huggingface.co/infosave/NemoChonk-Flash-422B-A24B-Preview-cmf) offers compact CMF variants. Subsequent requantization can change live weights.
 
-A nine-layer layout for L5, 12, 16, 19, 21, 23, 26, 28 and 30 with 128 alignment and uncompressed scales projects savings of 2.70 / 2.73 GiB per rank over Q45. The next comparison needs complete native shards, a GPU implementation, matched throughput runs and longer-context quality tests. The projection is excluded from production benchmarks.
+A nine-layer layout for L5, 12, 16, 19, 21, 23, 26, 28 and 30 with 128 alignment and uncompressed scales projects savings of 2.70 / 2.73 GiB per rank over Q45. The single-layer GPU comparison leaves the full model, throughput and longer-context quality tests open. Extending to nine layers requires additional native shards. The projection is excluded from production benchmarks.

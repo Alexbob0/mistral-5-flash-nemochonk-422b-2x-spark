@@ -7,7 +7,7 @@ Run `python3 -B tools/check.py` from the repository root with Python 3.10 or lat
 | Dataset | Measurement | Files |
 |---|---|---|
 | [Q45](q45/README.md) | Hybrid weights, checkpoint, restart and quality | [First visits](q45/sessions.csv) · [GPU](q45/gpu.json) · [KL24](q45/kl24.json) |
-| [Q46](../experiments/q46/README.md) | CPU experiment | [Scale sizes](../experiments/q46/scale-sizes32.csv) · [L12](../experiments/q46/l12-32.csv) |
+| [Q46](../experiments/q46/README.md) | [Layer 12 on two GB10 GPUs](../experiments/q46/GPU.md) | [CUDA timings](../experiments/q46/gpu-data/) · [Scale sizes](../experiments/q46/scale-sizes32.csv) · [L12](../experiments/q46/l12-32.csv) |
 | [Q26](q26/README.md) | Four slots, prefix sharing, synthetic agent replay and regression checks | [Groups](q26/groups.csv) · [Replay](q26/synthetic.csv) · [Checks](../tools/q26.py) |
 | [Full performance history](history/README.md) | From W1 MXFP4 to P25 and the Wave 8 trial | [Decode](../.github/history-decode.svg) · [Prefill](../.github/history-prefill.svg) |
 | P25 7d before the seed fix | One HTTP pass per configuration, cold prefixes on a warm engine | [Workloads and counters](p25/7d.json) · [KL summaries](p25/kl.json) |

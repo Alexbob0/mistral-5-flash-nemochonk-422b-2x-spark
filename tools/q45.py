@@ -3,6 +3,7 @@ import csv
 import json
 from pathlib import Path
 import sys
+from statistics import median
 from q26_elf import fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,18 @@ def verify():
         assert abs(768/b['wall']-b['throughput']) < .01
         if name.startswith('Q45'):
             assert all(r['cached']==0 for r in b['rows'])
+    warm = read(DATA / 'warm.csv')
+    assert len(warm) == 18
+    for task, expected, cached in (('code',92.70,105), ('json',118.47,116)):
+        for clients in (1,2,4):
+            group = [r for r in warm if r['task']==task and int(r['clients'])==clients]
+            assert {r['repeat'] for r in group} == {'1','2','3'}
+            for row in group:
+                assert int(row['output']) == clients*192
+                assert abs(clients*192/float(row['wall_s'])-float(row['tok_s'])) < .01
+            if clients==4:
+                assert all(int(r['cached'])==cached and int(r['prompt'])==2*cached for r in group)
+                assert median(float(r['tok_s']) for r in group)==expected
     kl = json.loads((DATA / 'kl24.json').read_text())
     assert kl['overall']==kl['q44']
     assert kl['short']['n']+kl['long']['n']==kl['overall']['n']==6536

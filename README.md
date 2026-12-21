@@ -26,17 +26,18 @@ The measurements used **two GB10 GPUs over RoCE and a local MTP pack**. The publ
 |---|---:|
 | Uncached prefill, 100,056 tokens | 38.24 s · 2,616 tok/s |
 | Tail edit, 99,984 of 100,088 tokens reused | 299 ms to first content |
-| Four clients, 192 output tokens each | 82.28 tok/s sampled code · 110.93 tok/s greedy JSON |
+| Four clients, cold prefixes · 192 output tokens each | 82.28 tok/s sampled code · 110.93 tok/s greedy JSON |
+| Four clients, half the input cached · median of three | **92.70 tok/s sampled code · 118.47 tok/s greedy JSON** |
 | First visit after restart, 10 × 24,036 tokens | 240,360 tokens reused · 243–380 ms to first content |
 | Next-token agreement with native MXFP4 | 96.04% top‑1 · 0.017319 mean KL |
 
-The four-client rates include prefill. Q44 recorded higher throughput with partially cached prompts. The shared pool is a capacity limit. The longest single Q45 input measured here was 100,088 tokens. Only two conversations in the [quality test](results/q45/README.md#quality) exceeded 2,048 tokens.
+The four-client rates include prefill. The [repeat runs](results/q45/warm.csv) matched Q44’s prompts and cached token counts. Q44’s single recorded run was faster. The shared pool is a capacity limit. The longest single Q45 input measured here was 100,088 tokens. Only two conversations in the [quality test](results/q45/README.md#quality) exceeded 2,048 tokens.
 
 ## What changed
 
 Q45 saves eligible active prompts before shutdown. Both ranks verify each snapshot before replacing the live context. If one file is missing, the two hosts fall back together. The [failure test](results/q45/README.md) completed the request with one copy unavailable.
 
-[Q46 is a CPU experiment](experiments/q46/README.md). Of 132 million routed channels, 16.76% have exactly zero outgoing weights. A compact representation preserved all 786,432 output values checked on layer 12 for one fixed input. GPU throughput and model quality still need evaluation.
+[Q46 GPU experiment](experiments/q46/GPU.md) · On layer 12, the new compact path reproduced native expert outputs to within 4.77 × 10⁻⁷ on four synthetic probes. Its best compressed variant took **167–169 µs per eight experts**, compared with **129–131 µs for Q45**. Q45 remains the serving profile. These are isolated kernel timings.
 
 ## Reproduce the numbers
 

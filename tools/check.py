@@ -41,7 +41,7 @@ def main():
     if not __debug__:
         sys.exit("Run without -O so validation checks are enabled.")
     for script in ("tools/progress.py", "tools/replay.py", "p25/bench/replay.py",
-                   "tools/wave8.py", "tools/charts.py", "tools/q26.py", "tools/q45.py", "tools/milestones.py"):
+                   "tools/wave8.py", "tools/charts.py", "tools/q26.py", "tools/q45.py", "experiments/q46/summary.py", "tools/milestones.py"):
         subprocess.run([sys.executable, "-B", ROOT / script], cwd=ROOT, check=True)
     verify_docs()
 

@@ -6,11 +6,11 @@
 
 ## Q45 · 21 December 2026
 
-[Build](q45/README.md) · [Measured results](results/q45/README.md) · [Q46 CPU experiment](experiments/q46/README.md)
+[Build](q45/README.md) · [Measured results](results/q45/README.md) · [Q46 GPU measurements](experiments/q46/GPU.md) · [CPU experiment](experiments/q46/README.md)
 
 - Q42 gives four slots a shared pool of 1,048,576 tokens. Q43 tests nine MXFP4 layers and fuses decay and beta operations. Q44 narrows the hybrid configuration to three layers and adds four RAM banks plus NVMe.
 - Q45 stages reads, validates integrity and coordinates both ranks before swapping active state. A clean checkpoint restored all ten test histories. A one-sided missing file fell back to recomputation.
-- The separate Q46 prototype tests adaptive exponent packing and 32-channel alignment against native weights on CPU. The service keeps Q45.
+- Q46 tests adaptive exponent packing and 32-channel alignment against native weights. Expanding four scales per thread and using native FP4 conversion cut the compressed prototype’s median latency by 8.17% and 8.70% on two GB10 GPUs. Q45 remained faster on all paired groups.
 
 ## Q26 · 21 December 2026
 
