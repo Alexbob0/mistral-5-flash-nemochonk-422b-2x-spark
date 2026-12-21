@@ -9,7 +9,7 @@ The charts cover the archived model-level stages on two GB10 GPUs. Read each num
 [Early measurements](early.json) preserve the reported precision of the original TP2 optimization log, the P4 benchmark record and the four K3 runs. The early setup used **MXFP4 W1, EXL3 K3 W2**. The all-native MXFP4 reference used later for distribution checks has no corresponding serving benchmark in this series.
 
 - The first decode record used NCCL and fixed MTP. The next record used RoCE and adaptive verification. The graph shows the lower endpoint where the original log gives ranges. French prose measured 38.63–38.78, English prose 35.00–35.75 and fresh code 45.79–46.68 tok/s on RoCE. The early IDE exercise differs from the later code-copy test.
-- P4 is the first archived prefill measurement in this set. The three retrieval prompts contained 3,633, 11,878 and 22,404 tokens. The K3 series used similar lengths, with exact counts in the JSON file. The bars use the middle prompt. P5 K3 denotes the initial unoptimized K3 run. P5.2 prof. includes instrumentation.
+- P4 is the first archived prefill measurement in this set. The original table included 696, 2,802, 3,633, 11,878 and 22,404 tokens. The last three feed the historical chart. The [v1.0 replay](../v1/README.md) uses all five. The K3 series used similar lengths, with exact counts in the JSON file. The bars use the middle prompt. P5 K3 denotes the initial unoptimized K3 run. P5.2 prof. includes instrumentation.
 - P4 measured served tokens after the first token over decode busy time. The K3 tool counted all completion tokens over server decode time. These early rates are preserved as reported. Later charts explicitly remove the first token from each reply.
 
 ## Four and eleven long prompts

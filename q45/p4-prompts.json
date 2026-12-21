@@ -1,0 +1,22 @@
+{
+  "fr": [
+    "Explique en français clair et structuré comment les réseaux RDMA RoCEv2, les graphes CUDA et la mémoire unifiée accélèrent l'inférence distribuée des grands modèles de langage.",
+    320
+  ],
+  "en": [
+    "Write a clear, well-structured technical essay explaining how RoCEv2 RDMA, CUDA Graphs, and unified memory accelerate distributed LLM inference on multi-node GPU clusters.",
+    320
+  ],
+  "code": [
+    "Write a clean, complete Python implementation of an LRU cache with TTL expiration using a doubly-linked list and dictionary, plus unit tests. Output code directly.",
+    450
+  ],
+  "ide": [
+    "Refactor the following Python class to add full type annotations, thread-safety via `threading.RLock`, and a `stats()` method returning hits, misses, and evictions. Output the complete refactored file:\n\n```python\nimport time\n\nclass Node:\n    def __init__(self, key, value, expires_at):\n        self.key = key\n        self.value = value\n        self.expires_at = expires_at\n        self.prev = None\n        self.next = None\n\nclass TTLLRUCache:\n    def __init__(self, capacity=128, default_ttl=60.0):\n        self.capacity = capacity\n        self.default_ttl = default_ttl\n        self.map = {}\n        self.head = Node(None, None, 0.0)\n        self.tail = Node(None, None, 0.0)\n        self.head.next = self.tail\n        self.tail.prev = self.head\n\n    def _remove(self, node):\n        node.prev.next = node.next\n        node.next.prev = node.prev\n\n    def _add_front(self, node):\n        node.next = self.head.next\n        node.prev = self.head\n        self.head.next.prev = node\n        self.head.next = node\n\n    def get(self, key):\n        node = self.map.get(key)\n        if node is None:\n            return None\n        if node.expires_at < time.monotonic():\n            self._remove(node)\n            del self.map[key]\n            return None\n        self._remove(node)\n        self._add_front(node)\n        return node.value\n\n    def put(self, key, value, ttl=None):\n        now = time.monotonic()\n        exp = now + (self.default_ttl if ttl is None else ttl)\n        if key in self.map:\n            node = self.map[key]\n            node.value = value\n            node.expires_at = exp\n            self._remove(node)\n            self._add_front(node)\n            return\n        if len(self.map) >= self.capacity:\n            lru = self.tail.prev\n            self._remove(lru)\n            del self.map[lru.key]\n        node = Node(key, value, exp)\n        self.map[key] = node\n        self._add_front(node)\n```",
+    450
+  ],
+  "sampled": [
+    "Rédige un court paragraphe technique sur le compromis entre latence et débit dans les moteurs d'inférence LLM.",
+    200
+  ]
+}

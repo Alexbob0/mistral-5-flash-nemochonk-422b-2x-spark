@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<title>Mistral 5 Flash · 2 × GB10 · v1.0</title>
+<rect width="1600" height="900" fill="#091624"/>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="64" y="71" text-anchor="start" font-size="39" font-weight="700" fill="#f4f7fc">MISTRAL 5 FLASH    /    422B A24B</text>
+<text x="64" y="120" text-anchor="start" font-size="26" font-weight="400" fill="#a9bbd0">2 × NVIDIA GB10     ·     TP2 / RoCE     ·     EXL3 + MXFP4     ·     MTP</text>
+<text x="1536" y="74" text-anchor="end" font-size="33" font-weight="700" fill="#5de2c0">RECIPE   v1.0</text>
+<text x="1536" y="119" text-anchor="end" font-size="24" font-weight="400" fill="#a9bbd0">Alexbob0   /   Q45</text>
+<rect x="64" y="156" width="1472" height="2" rx="5" fill="#2c4259"/>
+<rect x="799" y="201" width="2" height="530" rx="5" fill="#2c4259"/>
+<text x="64" y="236" text-anchor="start" font-size="40" font-weight="700" fill="#f4f7fc">Decode  /  French prose</text>
+<text x="64" y="281" text-anchor="start" font-size="26" font-weight="400" fill="#a9bbd0">Aggregate output tok/s  ·  greedy</text>
+<rect x="64" y="325" width="29" height="15" rx="5" fill="#92a9c5"/>
+<text x="106" y="342" text-anchor="start" font-size="25" font-weight="700" fill="#92a9c5">Q5  ·  start</text>
+<rect x="329" y="325" width="29" height="15" rx="5" fill="#5de2c0"/>
+<text x="371" y="342" text-anchor="start" font-size="25" font-weight="700" fill="#5de2c0">Q45  ·  now</text>
+<text x="64" y="438" text-anchor="start" font-size="29" font-weight="700" fill="#f4f7fc">C1</text>
+<rect x="151" y="394" width="174" height="23" rx="5" fill="#92a9c5"/>
+<text x="339" y="415" text-anchor="start" font-size="27" font-weight="700" fill="#92a9c5">41.1</text>
+<rect x="151" y="434" width="205" height="23" rx="5" fill="#5de2c0"/>
+<text x="370" y="455" text-anchor="start" font-size="27" font-weight="700" fill="#5de2c0">48.6</text>
+<text x="64" y="559" text-anchor="start" font-size="29" font-weight="700" fill="#f4f7fc">C2</text>
+<rect x="151" y="515" width="261" height="23" rx="5" fill="#92a9c5"/>
+<text x="426" y="536" text-anchor="start" font-size="27" font-weight="700" fill="#92a9c5">61.6</text>
+<rect x="151" y="555" width="314" height="23" rx="5" fill="#5de2c0"/>
+<text x="479" y="576" text-anchor="start" font-size="27" font-weight="700" fill="#5de2c0">74.1</text>
+<text x="64" y="680" text-anchor="start" font-size="29" font-weight="700" fill="#f4f7fc">C4</text>
+<rect x="151" y="636" width="371" height="23" rx="5" fill="#92a9c5"/>
+<text x="536" y="657" text-anchor="start" font-size="27" font-weight="700" fill="#92a9c5">87.7</text>
+<rect x="151" y="676" width="409" height="23" rx="5" fill="#5de2c0"/>
+<text x="574" y="697" text-anchor="start" font-size="27" font-weight="700" fill="#5de2c0">96.7</text>
+<text x="848" y="236" text-anchor="start" font-size="40" font-weight="700" fill="#f4f7fc">Cold prefill</text>
+<text x="848" y="281" text-anchor="start" font-size="26" font-weight="400" fill="#a9bbd0">Input tok/s  ·  one run per length</text>
+<rect x="848" y="325" width="29" height="15" rx="5" fill="#92a9c5"/>
+<text x="890" y="342" text-anchor="start" font-size="25" font-weight="700" fill="#92a9c5">P4  ·  start</text>
+<rect x="1113" y="325" width="29" height="15" rx="5" fill="#ffbe68"/>
+<text x="1155" y="342" text-anchor="start" font-size="25" font-weight="700" fill="#ffbe68">Q45  ·  now</text>
+<text x="848" y="438" text-anchor="start" font-size="29" font-weight="700" fill="#f4f7fc">3,633</text>
+<rect x="981" y="394" width="73" height="23" rx="5" fill="#92a9c5"/>
+<text x="1068" y="415" text-anchor="start" font-size="27" font-weight="700" fill="#92a9c5">514.6</text>
+<rect x="981" y="434" width="335" height="23" rx="5" fill="#ffbe68"/>
+<text x="1330" y="455" text-anchor="start" font-size="27" font-weight="700" fill="#ffbe68">2,356.7</text>
+<text x="848" y="559" text-anchor="start" font-size="29" font-weight="700" fill="#f4f7fc">11,878</text>
+<rect x="981" y="515" width="69" height="23" rx="5" fill="#92a9c5"/>
+<text x="1064" y="536" text-anchor="start" font-size="27" font-weight="700" fill="#92a9c5">486.5</text>
+<rect x="981" y="555" width="322" height="23" rx="5" fill="#ffbe68"/>
+<text x="1317" y="576" text-anchor="start" font-size="27" font-weight="700" fill="#ffbe68">2,266.6</text>
+<text x="848" y="680" text-anchor="start" font-size="29" font-weight="700" fill="#f4f7fc">22,404</text>
+<rect x="981" y="636" width="68" height="23" rx="5" fill="#92a9c5"/>
+<text x="1063" y="657" text-anchor="start" font-size="27" font-weight="700" fill="#92a9c5">481.3</text>
+<rect x="981" y="676" width="370" height="23" rx="5" fill="#ffbe68"/>
+<text x="1365" y="697" text-anchor="start" font-size="27" font-weight="700" fill="#ffbe68">2,604.1</text>
+<rect x="64" y="762" width="1472" height="2" rx="5" fill="#2c4259"/>
+<text x="64" y="816" text-anchor="start" font-size="27" font-weight="700" fill="#f4f7fc">Q45   /   4 concurrent streams</text>
+<text x="64" y="856" text-anchor="start" font-size="23" font-weight="400" fill="#a9bbd0">192 tokens per stream  ·  median of 3 runs</text>
+<text x="790" y="814" text-anchor="start" font-size="26" font-weight="700" fill="#a9bbd0">Python</text>
+<text x="790" y="858" text-anchor="start" font-size="35" font-weight="700" fill="#5de2c0">95.7 tok/s</text>
+<text x="1190" y="814" text-anchor="start" font-size="26" font-weight="700" fill="#a9bbd0">JSON</text>
+<text x="1190" y="858" text-anchor="start" font-size="35" font-weight="700" fill="#5de2c0">122.6 tok/s</text>
+</g>
+</svg>

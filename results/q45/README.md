@@ -58,6 +58,6 @@ Teacher forcing, BF16 logits, FP64 divergence against native MXFP4. Top‑1 meas
 
 Q45 reproduced Q44’s archived aggregates. Q44's original logits were unavailable for a byte comparison. The suite contains 204 conversations with a 2,296-token maximum. Just two conversations exceed 2,048 tokens, covering 93 scored positions. Long-context retrieval is a separate task. These quality numbers cannot establish fidelity near the pool limit.
 
-## Reading the chart
+## [Reading the archived chart](../../.github/milestones.svg)
 
 The [first comparison](../prefill.csv) uses the same eleven uncached inputs across P5.2 and P24. The checkpoint and engine both changed. The [second](../q26/groups.csv) uses four 25,242-token requests with a shared archive and distinct endings. Only cross-slot sharing changes within Q26. The [third](sessions.csv) counts full restores. Each panel has its own units and denominator. Run `python3 -B tools/check.py` from the repository root to reproduce the figures.

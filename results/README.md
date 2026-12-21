@@ -6,6 +6,7 @@ Run `python3 -B tools/check.py` from the repository root with Python 3.10 or lat
 
 | Dataset | Measurement | Files |
 |---|---|---|
+| [Recipe v1.0](v1/README.md) | C1/C2/C4, P4 replay and cold 2K–256K sweep | [Decode](v1/decode.csv) · [Prefill](v1/context.csv) |
 | [Q45](q45/README.md) | Hybrid weights, checkpoint, restart and quality | [First visits](q45/sessions.csv) · [GPU](q45/gpu.json) · [KL24](q45/kl24.json) |
 | [Q46](../experiments/q46/README.md) | [Layer 12 on two GB10 GPUs](../experiments/q46/GPU.md) | [CUDA timings](../experiments/q46/gpu-data/) · [Scale sizes](../experiments/q46/scale-sizes32.csv) · [L12](../experiments/q46/l12-32.csv) |
 | [Q26](q26/README.md) | Four slots, prefix sharing, synthetic agent replay and regression checks | [Groups](q26/groups.csv) · [Replay](q26/synthetic.csv) · [Checks](../tools/q26.py) |
@@ -24,3 +25,9 @@ Run `python3 -B tools/check.py` from the repository root with Python 3.10 or lat
 - KL is the mean divergence in nats from the indicated reference distribution to the tested distribution. Lower means closer agreement. Top-1 reports the fraction of scored positions sharing the same most likely token.
 - The P25 and Wave 8 archives provide summary statistics and paired measurements. The checks cannot regenerate logits, independently grade hashed responses or infer deployment speed without MTP.
 - All public figures are generated from these files. Regenerate with `python3 -B tools/charts.py --write`, then rerun the checks.
+
+## Archived figures
+
+[Prefill, sharing and restart](../.github/milestones.svg) · [Préremplissage, partage et reprise](../.github/milestones.fr.svg)
+
+[Temps avant le premier token](../.github/p25.fr.svg) · [Débit HTTP](../.github/throughput.fr.svg) · [Plafond MTP](../.github/policy.fr.svg) · [Qualité](../.github/quality.fr.svg) · [Wave 8](../.github/wave8.fr.svg) · [Dix jalons historiques](../.github/prefill.fr.svg)

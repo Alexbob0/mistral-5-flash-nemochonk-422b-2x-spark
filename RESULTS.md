@@ -1,6 +1,6 @@
 # Measurements on two GB10 GPUs
 
-[Full decode history](.github/history-decode.svg) · [Full prefill history](.github/history-prefill.svg) · [MXFP4 baseline and timing protocols](results/history/README.md)
+[Recipe v1.0 · C1/C2/C4 and cold prefill](results/v1/README.md) · [Full decode history](.github/history-decode.svg) · [Full prefill history](.github/history-prefill.svg) · [MXFP4 baseline and timing protocols](results/history/README.md)
 
 [Overview](README.md) · [Data index](results/README.md) · [Wave 8](docs/WAVE8.md) · [Install](docs/INSTALL.md)
 

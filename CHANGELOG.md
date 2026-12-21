@@ -4,6 +4,10 @@
 
 [Overview](README.md) · [Per-request timings](results/prefill.csv) · [Decode runs](results/decode.csv) · [Recalculate the tables](tools/progress.py)
 
+## Recipe v1.0 · 21 December 2026
+
+The [v1.0 tables](README.md#performance) pair 28 archived Q5 streams with 84 greedy Q45 streams. The [new measurements](results/v1/README.md) also include 28 sampled streams, ten P4 replays and eight cold context lengths. The recipe release identifies the Q45 serving profile. No engine or weight changes accompany this release.
+
 ## Q45 · 21 December 2026
 
 [Build](q45/README.md) · [Measured results](results/q45/README.md) · [Q46 GPU measurements](experiments/q46/GPU.md) · [CPU experiment](experiments/q46/README.md)

@@ -1,4 +1,4 @@
-"""Generate the three comparisons on the landing pages from archived counters."""
+"""Generate the three historical comparisons from archived counters."""
 import csv
 from html import escape
 from pathlib import Path

@@ -1,6 +1,6 @@
 # Q45 · Four slots with persistent prompt history
 
-[Measurements](../results/q45/README.md) · [Hardware and network](../docs/INSTALL.md) · [MTP requirements](../REVIEW.md#mtp-boundary-and-reproduction) · [Public checkpoint only](../docs/INSTALL.md)
+[Recipe v1.0](../README.md) · [C1/C2/C4 tests](../results/v1/README.md) · [Measurements](../results/q45/README.md) · [Hardware and network](../docs/INSTALL.md) · [MTP requirements](../REVIEW.md#mtp-boundary-and-reproduction) · [Public checkpoint only](../docs/INSTALL.md)
 
 The two GB10 hosts split each request across both GPUs. Four slots share 1,048,576 tokens, including output budgets. Four extra RAM banks retain recently displaced prompts. An optional private NVMe directory on each host persists eligible prompts across orderly restarts.
 
