@@ -1,74 +1,48 @@
-# Mistral 5 Flash sur deux GB10
+# Mistral 5 Flash sur deux DGX Spark
 
-**Quantification EXL3 3,0 bpw réalisée par [MiaAI Lab](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw).** Le moteur P25 lit directement les 36 fichiers de poids publiés par MiaAI Lab. Les optimisations de ce dépôt portent sur TensorFold, les noyaux CUDA, la répartition des calculs et la réutilisation des préfixes.
+**NemoChonk Flash 422B A24B** · [MiaAI Lab EXL3](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw) + [TTGAI MXFP4](https://huggingface.co/TTGAI/NemoChonk-Flash-422B-A24B-MXFP4-MXFP8-1xB300) · TensorFold Zig/CUDA
 
-[Installation](docs/INSTALL.md) · [Données de mesure](results/README.md) · [Étude de la wave 8](docs/WAVE8.md) · [English](README.md)
+[Rapport complet en PDF](docs/Mistral-5-Flash-Q45.pdf) · [Version texte](docs/Q45.fr.md) · [Installation Q45](q45/README.md) · [Mesures](results/q45/README.md) · [Compactage des experts](experiments/q46/README.md) · [English](README.md)
 
-## Q26 · quatre agents sur deux GB10
+Sur deux ASUS Ascent GX10 reliés en RoCE, Q45 a traité **100 056 tokens en 38,24 secondes** à froid. Après un arrêt avec sauvegarde, les dix projets de test ont retrouvé leur historique complet dès la première requête. Chaque réponse contenait exactement le code à six chiffres attendu.
 
-**Quatre contextes indépendants de 262 144 tokens chacun.** Les quatre agents lisent la même archive avec des fins différentes en 11,65 s avec partage du préfixe, contre 42,43 s sans partage. Le même moteur Q26 a produit les quatre numéros attendus dans les deux cas. Un passage par réglage. Le module MTP externe est obligatoire pour Q26. P25 reste disponible pour les poids publics seuls.
+![Trois essais distincts. Préremplissage en 70,92 s contre 149,98 s. Lot de quatre requêtes en 11,65 s contre 42,43 s. Dix reprises complètes après redémarrage contre six.](.github/milestones.fr.svg)
 
-[Rapport complet](docs/Q26.fr.md) · [Télécharger le PDF](docs/Mistral-5-Flash-Q26.pdf) · [Sources Q26](q26/README.md) · [Mesures](results/q26/README.md)
+[Visuel PNG](docs/milestones.fr.png) · [Préremplissage](results/prefill.csv) · [Préfixes](results/q26/groups.csv) · [Redémarrage](results/q45/sessions.csv)
 
-## Du premier essai MXFP4 à P25
+## Choisir une version
 
-Les premiers essais sur les deux GB10 combinaient **W1 en MXFP4 et W2 en EXL3 K3**. La première mesure de décodage en français atteint **25,99 tokens/s** avec NCCL et MTP fixe. Le premier préremplissage documenté à cette longueur atteint **486,5 tokens/s** sur 11 878 tokens avec P4. Les deux valeurs viennent de passages distincts.
+| Matériel et poids disponibles | Recette |
+|---|---|
+| Deux GB10 et le modèle public MiaAI Lab épinglé | [P25](docs/INSTALL.md), deux créneaux de 262 144 tokens, MTP désactivé par défaut |
+| Même modèle et pack MTP auxiliaire compatible | [Q26](q26/README.md), quatre créneaux fixes avec partage des préfixes |
+| Ensemble précédent et trois fichiers d’experts TTGAI | [Q45](q45/README.md), quatre créneaux, pool partagé, quatre banques en RAM et persistance NVMe en option |
 
-Chaque bloc numéroté correspond à un protocole. Les réponses de 8 à 10 tokens après une longue entrée sont séparées des générations de 128 tokens. Les étapes P15, P19 et P21 ont uniquement des mesures de noyaux isolés. Aucun débit global ne leur a été attribué.
+Les mesures utilisent un pack MTP local. La version publique sans MTP a passé les contrôles de compilation et les tests CPU. Le dépôt ne contient ni poids, ni tokenizer, ni pack MTP.
 
-[Décodage en grand](.github/history-decode.fr.svg) · [Préremplissage en grand](.github/history-prefill.fr.svg) · [Données et calculs](results/history/README.md)
+## Q45 en chiffres
 
-### Décodage
+| Essai | Résultat |
+|---|---:|
+| Préremplissage à froid, 100 056 tokens | 2 616 tokens/s |
+| Fin de requête modifiée, 99 984 tokens réutilisés sur 100 088 | 299 ms avant le premier contenu |
+| Quatre clients, 192 tokens de sortie chacun | 82,28 tokens/s en code échantillonné et 110,93 en JSON glouton, cumulés |
+| Dix projets après redémarrage | 240 360 tokens réutilisés, premier contenu en 243 à 380 ms |
+| 6 536 positions comparées au MXFP4 natif | 96,04 % d’accord top‑1, KL moyenne de 0,017319 |
 
-![Débit en sortie de MXFP4 avec NCCL à P25 avec correction de la graine](.github/history-decode.fr.svg)
+Les quatre créneaux partagent **1 048 576 tokens**. La plus longue entrée de cette série Q45 en comptait 100 088. L’évaluation de qualité inclut seulement deux conversations au-delà de 2 048 tokens. Q44 avait obtenu des débits supérieurs avec quatre clients et des préfixes partiellement en cache.
 
-### Préremplissage
+Un arrêt coordonné enregistre les préfixes admissibles, de 16 384 à 147 456 tokens. Les deux rangs valident une copie avant de remplacer le contexte actif. Le test avec une copie manquante sur le second nœud a réussi à froid, puis en cache. Les [mesures et limites](results/q45/README.md) détaillent le protocole.
 
-![Débit en entrée de P4 MXFP4 à P25 et à la wave 8. Les astérisques indiquent les recherches échouées.](.github/history-prefill.fr.svg)
+## Q46 sur CPU
 
-## P25 7d · deux créneaux
+Sur 99 dépôts publics apparentés, huit décrivent une variante qui retire les colonnes W2 entièrement nulles. Le décompte local donne **22 145 703 canaux nuls**, soit 16,76 %. Les trois largeurs fixes de Q45 imposent aussi d’écarter au moins 176 006 colonnes W2 non nulles.
 
-**Les débits mesurés incluent un module MTP local.** Le lancement public désactive MTP par défaut. Le débit GPU de cette configuration reste à mesurer.
+Le prototype Q46 garde les échelles d’origine et compacte chaque expert séparément. Sur la couche 12, les deux alignements testés conservent les 786 432 valeurs de sortie calculées sur un même vecteur. Avec un alignement à 32, le stockage estimé baisse de 19,03 et 36,53 Mio sur les deux rangs pour cette couche. Les [mesures CPU](experiments/q46/README.md) restent séparées de la production. Le débit GPU et l’écart de qualité restent à mesurer.
 
-Sur deux GB10 avec le module MTP local, le serveur a traité **2 535 tokens/s** sur une entrée de 12 237 tokens et **2 524 tokens/s** sur 25 037 tokens, sans réutilisation de préfixe. Avec quatre clients et deux créneaux, il a traité **2 363 tokens/s** sur 49 958 tokens au total. L’attente moyenne avant le premier token était de 15,13 s et l’intervalle maximal entre événements de streaming de 0,99 s.
+## Archives
 
-## Un ou deux clients
-
-Sur les quatre tâches courtes, les deux clients produisent ensemble **52,24 tokens/s** en génération gloutonne et **48,30 tokens/s** avec échantillonnage. Un seul client atteint respectivement 40,10 et 34,50 tokens/s. Chaque configuration a produit 512 tokens en un passage avant le correctif de graine. Le calcul inclut l’attente et le traitement de l’entrée.
-
-## Décodage avec préfixe en cache
-
-Ce test distinct mesure les 127 tokens qui suivent le premier dans chaque réponse. Le correctif `seed` permet de reproduire le test isolé. L’ordre d’arrivée des requêtes simultanées peut modifier le résultat. Le plafond optionnel de Nano reste désactivé. Les 16 paires de réponses sont identiques, mais ce plafond fait passer le débit de décodage de **44,72 à 43,44 tokens/s**. Les deux modes réussissent 10 des 12 exercices de justesse.
-
-## Qualité et limite du test
-
-Sur les 6 536 positions comparées au MXFP4, l’accord du premier choix passe de 96,50 % en P24 à 96,36 % en P25 7d. La KL moyenne passe de 0,014779 à 0,017092. On ne peut pas garantir une qualité identique. Les [mesures P25](p25/README.md) utilisent des entrées différentes pour le débit. La série à onze requêtes s’arrête à P24.
-
-## Wave 8 · essai de cache compact
-
-**P25 reste la version proposée.** Le cache compact des couches 12 et 16 mobilise environ 3,45 Gio de plus par machine. Sur le même bloc de 12 288 tokens, il gagne cinq paires sur six. Le débit calculé sur le temps médian progresse de 0,48 %, tandis que celui calculé sur la durée totale baisse de 2,36 %. Les deux ralentissements restent inclus. Ce test interne exclut le temps d’accès HTTP et la construction du cache.
-
-Le premier choix diffère de P25 sur 163 des 6 536 positions imposées. Il s’agit d’écarts entre tokens, sans indication directe sur la justesse des réponses. L’intervalle à 95 % de la variation de KL face au MXFP4 inclut zéro. Seules 93 positions proviennent de deux entrées longues. [Méthode et limites](docs/WAVE8.md) · [Données par paire](results/wave8/trials.csv)
-
-## Historique de P5.2 à P24
-
-Sur les 11 mêmes requêtes, soit 117 379 tokens sans cache, le temps de préremplissage est passé de **149,98 à 70,92 secondes**. Les premiers gains ont été obtenus sur l’ancien quant local. P23 et P24 utilisent le quant de MiaAI Lab.
-
-| Étape | Changement | Entrée en tok/s |
-|---|---|---:|
-| P5.2 | Mesure initiale | 783 |
-| P6 V3 | Rééquilibrage des experts sur les deux GPU | 1 020 |
-| P8 | Lecture commune des clés et valeurs | 1 111 |
-| P9 | Regroupement des calculs des experts, +27,0 % sur P8 | 1 411 |
-| P12 | Fusion des écritures et partage du travail de l’indexeur | 1 502 |
-| P18 S | Quatre têtes d’attention par warp | 1 629 |
-| P20 | Accumulation des contributions des experts dans un ordre fixe | 1 655 |
-| P23 · MiaAI Lab | Prise en charge des projections EXL3 K5 | 1 633 |
-| P24 · MiaAI Lab | Réorganisation des multiplications sur Tensor Cores pour le décodage | 1 655 |
-
-À poids Mia identiques, le décodage de P24 gagne **2,75 % en français et 2,82 % en anglais et en Python** sur P23. Les huit sorties des quatre tests courts concordent. Les deux tests longs ont donné des textes différents. Le [journal des optimisations](CHANGELOG.md) distingue les mesures du moteur complet des mesures de noyaux isolés.
-
-Les deux GPU travaillent sur chaque requête. Deux conversations peuvent rester en mémoire, avec 262 144 tokens chacune, génération comprise. Voir [les pistes de revue](REVIEW.md) et [les mesures de concurrence et de qualité](RESULTS.md).
+[Q26 en français](docs/Q26.fr.md) · [PDF](docs/Mistral-5-Flash-Q26.pdf) · [Décodage](.github/history-decode.fr.svg) · [Préremplissage](.github/history-prefill.fr.svg) · [Wave 8](docs/WAVE8.md)
 
 ## Graphiques complémentaires
 
@@ -82,20 +56,4 @@ cd mistral-5-flash-nemochonk-422b-2x-spark
 python3 -B tools/check.py
 ```
 
-Cette commande utilise la bibliothèque standard de Python 3.10 ou plus récent. Elle recalcule les débits, vérifie les comparaisons de qualité et contrôle les graphiques en français et en anglais sans envoyer de requête à un serveur. Pour régénérer les figures à partir des données, exécuter `python3 -B tools/charts.py --write`.
-
-## Installer le moteur
-
-Les [instructions détaillées](docs/INSTALL.md) donnent les prérequis, le transfert des exécutables et les commandes de démarrage. Il faut deux machines GB10 disponibles, reliées en RoCE, avec les bibliothèques CUDA, NCCL et ibverbs. Réserver au moins 160 Gio par nœud pour le modèle, en plus de la place nécessaire pour le téléchargement et la compilation.
-
-1. Installer Zig 0.17.0, GCC, les en-têtes Linux et CUDA 13 sur la machine de compilation. Exécuter `bash p25/rebuild.sh`. Pour revenir à P24, utiliser `bash dual24/rebuild.sh` dans un répertoire de compilation distinct et changer `BUILD_DIR` sur les deux nœuds.
-2. Cloner le dépôt sur l’autre machine. Copier les exécutables et le même fichier `AllOpt.cubin` sur les deux nœuds. Les rangs comparent leurs empreintes au démarrage.
-3. Sur chaque hôte, copier `local.env.example` dans `local.env` et adapter les chemins, les interfaces et le numéro de rang. Les deux valeurs de `HEAD_IP` doivent désigner l’adresse du premier nœud sur le réseau de calcul. Réserver ce réseau aux deux machines, car le port de coordination 29500 écoute sur toutes les interfaces.
-4. Exécuter `./serve.sh download` et `./serve.sh check` sur chaque hôte. Le premier vérifie les empreintes des fichiers. Le second contrôle la répartition des experts et la géométrie des tenseurs avant allocation GPU.
-5. Lancer `./serve.sh` sur le rang 0 puis sur le rang 1 dans deux terminaux. L’API Chat Completions écoute localement sur `http://127.0.0.1:8888/v1` avec l’alias `dgx-spark`. La réflexion est active par défaut. Utiliser `enable_thinking=false` à la racine du JSON pour la désactiver.
-
-**Le lancement public désactive MTP.** Le modèle principal est identique à celui des mesures, mais celles-ci utilisaient aussi six fichiers auxiliaires par rang et des masques locaux. Leur table de correspondance est disponible dans `tools/`. Le mode public a passé la compilation et les contrôles CPU. Il reste à le valider en inférence sur les deux GPU.
-
-## Résultat P24 à examiner
-
-En échantillonnage, le débit global passe de 21,62 à 33,69 tokens/s entre un et deux clients. En génération gloutonne, il baisse de 41,17 à 34,22 tokens/s. Le planificateur limite la spéculation à une séquence. La première expérience proposée consiste à vérifier trois propositions par flux pour tenir dans les huit lignes disponibles.
+Cette commande utilise la bibliothèque standard de Python 3.10 ou plus récent. Elle recalcule les débits, vérifie les comparaisons de qualité et contrôle les graphiques en français et en anglais sans envoyer de requête à un serveur. Pour régénérer les figures à partir des données, exécuter `python3 -B tools/charts.py --write` puis `python3 -B tools/milestones.py --write`.

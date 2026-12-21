@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title">
+<title id="title">Mistral 5 Flash sur deux GB10</title>
+<defs><pattern id="vents" width="8" height="7" patternUnits="userSpaceOnUse"><circle cx="4" cy="3" r="2.1" fill="#141e2e"/></pattern></defs>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#101722"/>
+<rect x="65" y="49" width="32" height="8" rx="0" fill="#ff9356"/>
+<text x="113" y="61" text-anchor="start" font-size="24" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#ff9356">TENSORFOLD   /   422B A24B   /   TP2</text>
+<text x="61" y="144" text-anchor="start" font-size="62" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#fff9ef">Mistral 5 Flash sur deux GB10</text>
+<text x="67" y="196" text-anchor="start" font-size="31" font-family="DejaVu Sans,sans-serif" font-weight="400" fill="#b1bdcc">Deux ASUS Ascent GX10 reliés en RoCE</text>
+<path d="M1160 117 l34 -33 h158 l-34 33Z" fill="#515f74"/>
+<path d="M1318 117 l34 -33 v67 l-34 33Z" fill="#2e3a4b"/>
+<rect x="1160" y="117" width="158" height="67" rx="5" fill="#8493a7"/>
+<rect x="1167" y="124" width="144" height="53" rx="3" fill="url(#vents)"/>
+<rect x="1289" y="130" width="16" height="6" rx="2" fill="#ff9356"/>
+<path d="M1363 117 l34 -33 h158 l-34 33Z" fill="#515f74"/>
+<path d="M1521 117 l34 -33 v67 l-34 33Z" fill="#2e3a4b"/>
+<rect x="1363" y="117" width="158" height="67" rx="5" fill="#8493a7"/>
+<rect x="1370" y="124" width="144" height="53" rx="3" fill="url(#vents)"/>
+<rect x="1492" y="130" width="16" height="6" rx="2" fill="#ff9356"/>
+<path d="M1239 184v19h203v-19" fill="none" stroke="#ff9356" stroke-width="4"/>
+<rect x="66" y="241" width="1468" height="2" rx="0" fill="#303c4e"/>
+<text x="66" y="325" text-anchor="start" font-size="37" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#fff9ef">Préremplissage</text>
+<text x="67" y="369" text-anchor="start" font-size="25" font-family="DejaVu Sans,sans-serif" font-weight="400" fill="#b1bdcc">11 requêtes  ·  117 379 tokens</text>
+<text x="625" y="315" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#fff9ef">P5.2</text>
+<rect x="653" y="291" width="563" height="30" rx="4" fill="#8095b3"/>
+<text x="1378" y="315" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="400" fill="#fff9ef">149,98 s</text>
+<text x="625" y="376" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#fff9ef">P24</text>
+<rect x="653" y="352" width="266" height="30" rx="4" fill="#ff9356"/>
+<text x="1378" y="376" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="400" fill="#fff9ef">70,92 s</text>
+<text x="1538" y="349" text-anchor="end" font-size="38" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#ff9356">2,11×</text>
+<rect x="66" y="431" width="1468" height="2" rx="0" fill="#303c4e"/>
+<text x="66" y="515" text-anchor="start" font-size="37" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#fff9ef">Préfixe partagé</text>
+<text x="67" y="559" text-anchor="start" font-size="25" font-family="DejaVu Sans,sans-serif" font-weight="400" fill="#b1bdcc">Q26  ·  4 × 25 242 tokens</text>
+<text x="625" y="505" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#fff9ef">Sans</text>
+<rect x="653" y="481" width="563" height="30" rx="4" fill="#8095b3"/>
+<text x="1378" y="505" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="400" fill="#fff9ef">42,43 s</text>
+<text x="625" y="566" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#fff9ef">Avec</text>
+<rect x="653" y="542" width="155" height="30" rx="4" fill="#ff9356"/>
+<text x="1378" y="566" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="400" fill="#fff9ef">11,65 s</text>
+<text x="1538" y="539" text-anchor="end" font-size="38" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#ff9356">3,64×</text>
+<rect x="66" y="621" width="1468" height="2" rx="0" fill="#303c4e"/>
+<text x="66" y="705" text-anchor="start" font-size="37" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#fff9ef">Reprises complètes</text>
+<text x="67" y="749" text-anchor="start" font-size="25" font-family="DejaVu Sans,sans-serif" font-weight="400" fill="#b1bdcc">Premier passage après relance</text>
+<text x="625" y="695" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#fff9ef">Q44</text>
+<rect x="653" y="670" width="50" height="32" rx="4" fill="#8095b3"/>
+<rect x="710" y="670" width="50" height="32" rx="4" fill="#8095b3"/>
+<rect x="767" y="670" width="50" height="32" rx="4" fill="#8095b3"/>
+<rect x="824" y="670" width="50" height="32" rx="4" fill="#8095b3"/>
+<rect x="881" y="670" width="50" height="32" rx="4" fill="#8095b3"/>
+<rect x="938" y="670" width="50" height="32" rx="4" fill="#8095b3"/>
+<rect x="995" y="670" width="50" height="32" rx="4" fill="#303c4e"/>
+<rect x="1052" y="670" width="50" height="32" rx="4" fill="#303c4e"/>
+<rect x="1109" y="670" width="50" height="32" rx="4" fill="#303c4e"/>
+<rect x="1166" y="670" width="50" height="32" rx="4" fill="#303c4e"/>
+<text x="1378" y="695" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="400" fill="#fff9ef">6/10</text>
+<text x="625" y="756" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="700" fill="#fff9ef">Q45</text>
+<rect x="653" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="710" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="767" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="824" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="881" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="938" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="995" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="1052" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="1109" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<rect x="1166" y="731" width="50" height="32" rx="4" fill="#ff9356"/>
+<text x="1378" y="756" text-anchor="end" font-size="26" font-family="DejaVu Sans Mono,monospace" font-weight="400" fill="#fff9ef">10/10</text>
+<text x="1538" y="729" text-anchor="end" font-size="38" font-family="DejaVu Sans,sans-serif" font-weight="700" fill="#ff9356">+4</text>
+<rect x="66" y="811" width="1468" height="2" rx="0" fill="#303c4e"/>
+<text x="66" y="863" text-anchor="start" font-size="24" font-family="DejaVu Sans,sans-serif" font-weight="400" fill="#b1bdcc">Tests distincts  ·  Un essai par réglage  ·  Q45 sauvegarde les préfixes avant arrêt</text>
+</svg>

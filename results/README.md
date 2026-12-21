@@ -2,10 +2,12 @@
 
 [Main results](../RESULTS.md) · [P25](../p25/README.md) · [Wave 8](../docs/WAVE8.md) · [Version history](../CHANGELOG.md)
 
-Run `python3 -B tools/check.py` from the repository root with Python 3.10 or later. It checks all eight figures in English and French and runs the offline measurement checks. No model, GPU, network call or Python package installation is required.
+Run `python3 -B tools/check.py` from the repository root with Python 3.10 or later. It checks the figures in English and French and runs the offline measurement checks. No model, GPU, network call or Python package installation is required.
 
 | Dataset | Measurement | Files |
 |---|---|---|
+| [Q45](q45/README.md) | Hybrid weights, checkpoint, restart and quality | [First visits](q45/sessions.csv) · [GPU](q45/gpu.json) · [KL24](q45/kl24.json) |
+| [Q46](../experiments/q46/README.md) | CPU experiment | [Scale sizes](../experiments/q46/scale-sizes32.csv) · [L12](../experiments/q46/l12-32.csv) |
 | [Q26](q26/README.md) | Four slots, prefix sharing, synthetic agent replay and regression checks | [Groups](q26/groups.csv) · [Replay](q26/synthetic.csv) · [Checks](../tools/q26.py) |
 | [Full performance history](history/README.md) | From W1 MXFP4 to P25 and the Wave 8 trial | [Decode](../.github/history-decode.svg) · [Prefill](../.github/history-prefill.svg) |
 | P25 7d before the seed fix | One HTTP pass per configuration, cold prefixes on a warm engine | [Workloads and counters](p25/7d.json) · [KL summaries](p25/kl.json) |

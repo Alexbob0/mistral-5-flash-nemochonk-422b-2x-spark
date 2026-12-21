@@ -4,6 +4,12 @@
 
 [Overview](README.md) · [Data index](results/README.md) · [Wave 8](docs/WAVE8.md) · [Install](docs/INSTALL.md)
 
+## Q45
+
+[Session data and quality](results/q45/README.md) · [Build requirements](q45/README.md) · [Q46 compression experiment](experiments/q46/README.md)
+
+Q45 processed 100,056 uncached tokens in 38.24 seconds and reused all 240,360 tokens across ten project histories after a controlled restart. Four-client throughput reached 82.28 tok/s for sampled code and 110.93 for greedy JSON. Both figures are lower than the partially cached Q44 runs. The new build matched the archived Q44 KL aggregates over 6,536 scored positions.
+
 ## Q26
 
 [French report](docs/Q26.fr.md) · [PDF](docs/Mistral-5-Flash-Q26.pdf) · [Measurement archive](results/q26/README.md) · [Build requirements](q26/README.md)

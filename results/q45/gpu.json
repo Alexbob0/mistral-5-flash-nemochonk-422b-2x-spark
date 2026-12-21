@@ -1,0 +1,176 @@
+{
+  "cold_25000": {
+    "prompt": 25056,
+    "sec": 11.040164,
+    "tps": 2269.531503336363,
+    "decode": 39.87
+  },
+  "cold_100000": {
+    "prompt": 100056,
+    "sec": 38.243177,
+    "tps": 2616.309832208762,
+    "decode": 39.41
+  },
+  "edit": {
+    "prompt": 100088,
+    "cached": 99984,
+    "first": 0.2994,
+    "output": 2
+  },
+  "batches": {
+    "greedy-json-n4": {
+      "wall": 6.3103,
+      "throughput": 121.71,
+      "rows": [
+        {
+          "prompt": 57,
+          "cached": 57,
+          "output": 192,
+          "first": 0.00471,
+          "tok_s": 32.2
+        },
+        {
+          "prompt": 59,
+          "cached": 59,
+          "output": 192,
+          "first": 0.064,
+          "tok_s": 31.81
+        },
+        {
+          "prompt": 58,
+          "cached": 0,
+          "output": 192,
+          "first": 0.40853,
+          "tok_s": 32.36
+        },
+        {
+          "prompt": 58,
+          "cached": 0,
+          "output": 192,
+          "first": 0.75096,
+          "tok_s": 34.64
+        }
+      ]
+    },
+    "sampled-code-n4": {
+      "wall": 7.8196,
+      "throughput": 98.22,
+      "rows": [
+        {
+          "prompt": 52,
+          "cached": 52,
+          "output": 192,
+          "first": 0.07731,
+          "tok_s": 27.05
+        },
+        {
+          "prompt": 53,
+          "cached": 53,
+          "output": 192,
+          "first": 0.00516,
+          "tok_s": 24.72
+        },
+        {
+          "prompt": 53,
+          "cached": 0,
+          "output": 192,
+          "first": 0.74108,
+          "tok_s": 26.98
+        },
+        {
+          "prompt": 52,
+          "cached": 0,
+          "output": 192,
+          "first": 0.39701,
+          "tok_s": 26.93
+        }
+      ]
+    },
+    "Q45-code": {
+      "wall": 9.3342,
+      "throughput": 82.28,
+      "rows": [
+        {
+          "prompt": 52,
+          "cached": 0,
+          "output": 192,
+          "first": 1.21169,
+          "tok_s": 25.72
+        },
+        {
+          "prompt": 53,
+          "cached": 0,
+          "output": 192,
+          "first": 0.56997,
+          "tok_s": 22.92
+        },
+        {
+          "prompt": 53,
+          "cached": 0,
+          "output": 192,
+          "first": 0.88664,
+          "tok_s": 22.61
+        },
+        {
+          "prompt": 52,
+          "cached": 0,
+          "output": 192,
+          "first": 0.24395,
+          "tok_s": 23.28
+        }
+      ]
+    },
+    "Q45-json": {
+      "wall": 6.9233,
+      "throughput": 110.93,
+      "rows": [
+        {
+          "prompt": 57,
+          "cached": 0,
+          "output": 192,
+          "first": 1.31394,
+          "tok_s": 34.64
+        },
+        {
+          "prompt": 59,
+          "cached": 0,
+          "output": 192,
+          "first": 0.62985,
+          "tok_s": 31.51
+        },
+        {
+          "prompt": 58,
+          "cached": 0,
+          "output": 192,
+          "first": 0.95511,
+          "tok_s": 32.0
+        },
+        {
+          "prompt": 58,
+          "cached": 0,
+          "output": 192,
+          "first": 0.31668,
+          "tok_s": 30.26
+        }
+      ]
+    }
+  },
+  "peer_miss": [
+    {
+      "prompt": 25056,
+      "cached": 0,
+      "first": 12.13082,
+      "code_found": true
+    },
+    {
+      "prompt": 25056,
+      "cached": 25056,
+      "first": 0.00638,
+      "code_found": true
+    }
+  ],
+  "restores_by_rank": [
+    10,
+    10
+  ]
+}
