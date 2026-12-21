@@ -1,0 +1,358 @@
+{
+  "format_trials": [
+    {
+      "kind": "function",
+      "mode": "base",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "function",
+      "mode": "high",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "function",
+      "mode": "instruct",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "function",
+      "mode": "low",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "function",
+      "mode": "thinklow",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "json",
+      "mode": "base",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "json",
+      "mode": "high",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "json",
+      "mode": "instruct",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "json",
+      "mode": "low",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "json",
+      "mode": "thinklow",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "module",
+      "mode": "base",
+      "n": 3,
+      "ok": 0
+    },
+    {
+      "kind": "module",
+      "mode": "high",
+      "n": 3,
+      "ok": 0
+    },
+    {
+      "kind": "module",
+      "mode": "instruct",
+      "n": 3,
+      "ok": 1
+    },
+    {
+      "kind": "module",
+      "mode": "low",
+      "n": 3,
+      "ok": 0
+    },
+    {
+      "kind": "module",
+      "mode": "thinklow",
+      "n": 3,
+      "ok": 0
+    },
+    {
+      "kind": "tool",
+      "mode": "base",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "tool",
+      "mode": "high",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "tool",
+      "mode": "instruct",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "tool",
+      "mode": "low",
+      "n": 3,
+      "ok": 3
+    },
+    {
+      "kind": "tool",
+      "mode": "thinklow",
+      "n": 3,
+      "ok": 3
+    }
+  ],
+  "modules": [
+    {
+      "output": 1353,
+      "finish": "stop",
+      "valid_python": true,
+      "test_methods": 7
+    },
+    {
+      "output": 1527,
+      "finish": "stop",
+      "valid_python": true,
+      "test_methods": 7
+    },
+    {
+      "output": 1084,
+      "finish": "stop",
+      "valid_python": true,
+      "test_methods": 7
+    },
+    {
+      "output": 3072,
+      "finish": "length",
+      "valid_python": null,
+      "test_methods": null
+    }
+  ],
+  "rotation": [
+    {
+      "phase": "cold",
+      "prompt": 17252,
+      "cached": 0,
+      "exact": true,
+      "first": 7.18643
+    },
+    {
+      "phase": "cold",
+      "prompt": 17359,
+      "cached": 0,
+      "exact": true,
+      "first": 6.82122
+    },
+    {
+      "phase": "cold",
+      "prompt": 17466,
+      "cached": 0,
+      "exact": true,
+      "first": 7.29892
+    },
+    {
+      "phase": "cold",
+      "prompt": 17573,
+      "cached": 0,
+      "exact": true,
+      "first": 7.1888
+    },
+    {
+      "phase": "cold",
+      "prompt": 17038,
+      "cached": 0,
+      "exact": true,
+      "first": 7.12827
+    },
+    {
+      "phase": "cold",
+      "prompt": 17145,
+      "cached": 0,
+      "exact": true,
+      "first": 6.75075
+    },
+    {
+      "phase": "exact",
+      "prompt": 17252,
+      "cached": 17252,
+      "exact": true,
+      "first": 0.01007
+    },
+    {
+      "phase": "exact",
+      "prompt": 17359,
+      "cached": 17359,
+      "exact": true,
+      "first": 0.01076
+    },
+    {
+      "phase": "exact",
+      "prompt": 17466,
+      "cached": 17466,
+      "exact": true,
+      "first": 0.01061
+    },
+    {
+      "phase": "exact",
+      "prompt": 17573,
+      "cached": 17573,
+      "exact": true,
+      "first": 0.01035
+    },
+    {
+      "phase": "exact",
+      "prompt": 17038,
+      "cached": 17038,
+      "exact": true,
+      "first": 0.0113
+    },
+    {
+      "phase": "exact",
+      "prompt": 17145,
+      "cached": 17145,
+      "exact": true,
+      "first": 0.01067
+    },
+    {
+      "phase": "edit",
+      "prompt": 17517,
+      "cached": 17184,
+      "exact": true,
+      "first": 0.27865
+    },
+    {
+      "phase": "edit",
+      "prompt": 17624,
+      "cached": 17280,
+      "exact": true,
+      "first": 0.29627
+    },
+    {
+      "phase": "edit",
+      "prompt": 17731,
+      "cached": 17392,
+      "exact": true,
+      "first": 0.28726
+    },
+    {
+      "phase": "edit",
+      "prompt": 17838,
+      "cached": 17504,
+      "exact": true,
+      "first": 0.27888
+    },
+    {
+      "phase": "edit",
+      "prompt": 17303,
+      "cached": 16960,
+      "exact": true,
+      "first": 0.28659
+    },
+    {
+      "phase": "edit",
+      "prompt": 17410,
+      "cached": 17072,
+      "exact": true,
+      "first": 0.28674
+    },
+    {
+      "phase": "exact",
+      "prompt": 17517,
+      "cached": 17517,
+      "exact": true,
+      "first": 0.01101
+    },
+    {
+      "phase": "exact",
+      "prompt": 17624,
+      "cached": 17624,
+      "exact": true,
+      "first": 0.01099
+    },
+    {
+      "phase": "exact",
+      "prompt": 17731,
+      "cached": 17731,
+      "exact": true,
+      "first": 0.01124
+    },
+    {
+      "phase": "exact",
+      "prompt": 17838,
+      "cached": 17838,
+      "exact": true,
+      "first": 0.01101
+    },
+    {
+      "phase": "exact",
+      "prompt": 17303,
+      "cached": 17303,
+      "exact": true,
+      "first": 0.01037
+    },
+    {
+      "phase": "exact",
+      "prompt": 17410,
+      "cached": 17410,
+      "exact": true,
+      "first": 0.01189
+    }
+  ],
+  "streaming": [
+    {
+      "case": "stations-cold",
+      "prompt": 115986,
+      "cached": 0,
+      "output": 65,
+      "first": 47.72567,
+      "wall": 49.30004,
+      "calls": 1,
+      "pings": [
+        15.004,
+        30.0042,
+        45.0046
+      ]
+    },
+    {
+      "case": "stations-warm",
+      "prompt": 115986,
+      "cached": 115986,
+      "output": 65,
+      "first": 0.08486,
+      "wall": 1.46491,
+      "calls": 1,
+      "pings": []
+    },
+    {
+      "case": "400-codes",
+      "prompt": 2915,
+      "cached": 0,
+      "output": 2809,
+      "first": 15.47693,
+      "wall": 15.47712,
+      "calls": 1,
+      "pings": [
+        15.0011
+      ]
+    }
+  ]
+}

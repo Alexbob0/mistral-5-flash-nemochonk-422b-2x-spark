@@ -6,6 +6,7 @@ Run `python3 -B tools/check.py` from the repository root with Python 3.10 or lat
 
 | Dataset | Measurement | Files |
 |---|---|---|
+| [Q26](q26/README.md) | Four slots, prefix sharing, synthetic agent replay and regression checks | [Groups](q26/groups.csv) · [Replay](q26/synthetic.csv) · [Checks](../tools/q26.py) |
 | [Full performance history](history/README.md) | From W1 MXFP4 to P25 and the Wave 8 trial | [Decode](../.github/history-decode.svg) · [Prefill](../.github/history-prefill.svg) |
 | P25 7d before the seed fix | One HTTP pass per configuration, cold prefixes on a warm engine | [Workloads and counters](p25/7d.json) · [KL summaries](p25/kl.json) |
 | P25 after the fix | Cached greedy decode with and without the MTP depth cap | [16 pairs](p25/pairs.json) · [12 exact-answer tasks](p25/quality.json) |

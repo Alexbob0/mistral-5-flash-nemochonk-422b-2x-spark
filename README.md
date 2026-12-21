@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="q26/README.md">Q26</a> ·
   <a href="p25/README.md">P25 7d</a> ·
   <a href="docs/INSTALL.md">Installation</a> ·
   <a href="RESULTS.md">Benchmarks</a> ·
@@ -13,6 +14,23 @@
   <a href="CHANGELOG.md">History</a> ·
   <a href="GUIDE.fr.md">Français</a>
 </p>
+
+## Q26 · four agents on two GB10 GPUs
+
+**Four independent 262,144-token contexts** with the same MiaAI Lab EXL3 weights. In a cold synthetic test, four clients each read 25,242 tokens with a shared archive and different endings. The batch finished in **11.65 s with cross-slot prefix reuse** and **42.43 s without it** on the same Q26 binary. All four clients retrieved their own six-digit code in both runs. The 3.64× ratio applies to this batch, with one run per setting.
+
+| Workload | Result |
+|---|---:|
+| Four independent cold inputs of 262,080 tokens each | 1,048,320 input tokens in 491.90 s |
+| 22 successive edits to one long history | 0.460 s median to first content |
+| Four short JSON outputs of 192 tokens each | 116.42 output tok/s combined |
+| 114 synthetic calls with repeated histories | 8,668,880 of 9,126,044 input tokens reused |
+
+**Q26 requires a separate compatible MTP pack on both hosts.** With only the public checkpoint, use the two-slot P25 recipe below. The Q26 sources include the Zig server, CUDA kernels, a four-slot launcher and synthetic test clients. The archive covers the 20 December runs and a separate build verification on 21 December 2026.
+
+[Build Q26](q26/README.md) · [Full report in French](docs/Q26.fr.md) · [PDF](docs/Mistral-5-Flash-Q26.pdf) · [Data and methods](results/q26/README.md) · [English results](RESULTS.md#q26)
+
+## P25 7d · two slots with optional MTP
 
 **P25 7d** runs [MiaAI Lab’s 36 EXL3 shards](https://huggingface.co/Mia-AiLab/NemoChonk-Flash-422B-A24B-Preview-EXL3-3.0bpw/tree/049e2ade35e2faf982ccf68a7064fb4fa31823e9) on two NVIDIA GB10 GPUs over RoCE. The server keeps two independent 262,144-token contexts with FP8 KV, prefix reuse, streaming and tool calls.
 
@@ -38,9 +56,9 @@ The earliest two-host setup used **MXFP4 for W1 and EXL3 K3 for W2**. The first 
 
 | Goal | Start here |
 |---|---|
-| Serve the current engine | [P25 build and two-host setup](docs/INSTALL.md) · [API and sampling](p25/README.md) |
+| Serve P25 with the public checkpoint | [P25 build and two-host setup](docs/INSTALL.md) · [API and sampling](p25/README.md) |
 | Check the numbers without GPUs | [Benchmark archive](results/README.md) · `python3 -B tools/check.py` |
-| Review the implementation | [Engine map](REVIEW.md) · [Zig](p25/src/src/families/mistral5/) · [CUDA](p25/src/kernels/cuda/) |
+| Review the P25 implementation | [Engine map](REVIEW.md) · [Zig](p25/src/src/families/mistral5/) · [CUDA](p25/src/kernels/cuda/) |
 | Rebuild the previous version | [P24 source](p24/) · [Build script](dual24/rebuild.sh) · [History](CHANGELOG.md) |
 
 Use OpenAI Chat Completions at `http://127.0.0.1:8888/v1` with model `dgx-spark`. The current build accepts a signed 64-bit `seed`. Reordering concurrent requests can still change their answers.
@@ -77,6 +95,7 @@ The checks run offline with Python 3.10+ and the standard library. They recalcul
 
 - **[MiaAI Lab](https://huggingface.co/Mia-AiLab)** produced the EXL3 quantization used by this recipe. The checkpoint, tokenizer and optional local draft weights are separate from this repository.
 - The [Zig engine](p25/src/src/families/mistral5/) and [CUDA kernels](p25/src/kernels/cuda/) build on [TensorFold](https://github.com/ashhart/TensorFold) and [David Kinnes’ Mistral 5 work](https://github.com/davidkinnes/TensorFold/tree/152b6032a873569beff4ec23c98a9cece6e025c4). The [review patches](review/) are already integrated.
-- The optional [draft-depth policy](p25/src/src/families/mistral5/speed-policy.zig) comes from [awlx’s Mistral 5 Nano directory](https://github.com/awlx/dsv41-single-spark/tree/d7bbcc18afa3dd9082d70ff7fa7d9ae72a973fb2/mistral-5-nano). Flash keeps its own scheduler and two-slot TP2 implementation.
+- The optional [draft-depth policy](p25/src/src/families/mistral5/speed-policy.zig) comes from [awlx’s Mistral 5 Nano directory](https://github.com/awlx/dsv41-single-spark/tree/d7bbcc18afa3dd9082d70ff7fa7d9ae72a973fb2/mistral-5-nano). P25 keeps its own scheduler and two-slot TP2 implementation.
+- Q26 integrates selected [four-slot changes by palmsnipe](https://github.com/palmsnipe/NemoChonk-Flash-422B-2x-DGX-Sparks/tree/f151fcb864051904be4e527da9cf012609299571) with the Q26 scheduler, CUDA changes and prefix reuse.
 
 [License](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

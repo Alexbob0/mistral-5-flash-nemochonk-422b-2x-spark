@@ -12,10 +12,11 @@ Use an isolated, trusted interconnect. Rank 0 listens on TCP 29500 for rank 1 on
 
 | Version | Build command | Output directory |
 |---|---|---|
+| [Q26 four slots](../q26/README.md) with required external MTP pack | `bash q26/rebuild.sh` | `replay-q26.XXXXXXXX` |
 | P25 7d with the seed fix | `bash p25/rebuild.sh` | `replay-p25.XXXXXXXX` |
 | P24 for historical runs | `bash dual24/rebuild.sh` | `replay-p24.XXXXXXXX` |
 
-The commands below use P25. The optional draft cap defaults to off. [Wave 8](WAVE8.md) is a measured experiment with no public build target. For a CPU-only check of the charts and measurements, run `python3 -B tools/check.py` from the checkout.
+The commands below use P25. For Q26, use the [four-slot setup](../q26/README.md) including MTP_DIR on both hosts. The optional draft cap defaults to off. [Wave 8](WAVE8.md) is a measured experiment with no public build target. For a CPU-only check of the charts and measurements, run `python3 -B tools/check.py` from the checkout.
 
 ## 1. Build on one host
 

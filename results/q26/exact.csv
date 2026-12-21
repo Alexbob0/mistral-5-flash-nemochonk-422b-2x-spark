@@ -1,0 +1,13 @@
+test,output,passed
+sort,21,1
+squares,30,1
+filter,15,1
+extract,15,1
+calendar,12,1
+python,12,0
+slice,15,0
+strings,15,1
+units,18,1
+italian,20,1
+spanish,12,1
+reverse,12,1

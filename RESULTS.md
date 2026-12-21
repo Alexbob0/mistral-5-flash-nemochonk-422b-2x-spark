@@ -4,6 +4,29 @@
 
 [Overview](README.md) · [Data index](results/README.md) · [Wave 8](docs/WAVE8.md) · [Install](docs/INSTALL.md)
 
+## Q26
+
+[French report](docs/Q26.fr.md) · [PDF](docs/Mistral-5-Flash-Q26.pdf) · [Measurement archive](results/q26/README.md) · [Build requirements](q26/README.md)
+
+Four simultaneous contexts of 262,144 tokens each include the output budget. A cold batch of four independent 262,080-token prompts took 491.90 seconds. All 16 retrieval checks passed across cold loading, exact replay, edits and the two-output-token boundary. The last first content arrived in 244 ms on exact replay.
+
+With a shared document and different endings, one cold batch of four 25,242-token requests took 42.432 seconds with cross-slot copying off and 11.653 seconds with it on. The second run reused 75,504 of 100,968 input tokens. This test isolates a feature within Q26. A separate 22-edit test reduced median first-content latency from 2.426 seconds on Q5 to 0.460 on Q26.
+
+| Four clients | Median decode per response, tok/s | Combined output including prefill, tok/s |
+|---|---:|---:|
+| Short code | 22.76 | 81.05 |
+| Short French prose | 25.31 | 95.85 |
+| Short JSON | 32.20 | 116.42 |
+| Cached 80k code | 21.55 | 81.38 |
+| Cached 80k French prose | 23.56 | 73.52 |
+| Cached 80k JSON | 28.57 | 110.09 |
+
+On 114 synthetic calls, 94.99% of input tokens were restored. Median client first content was 0.583 s and p95 was 7.114 s over the 112 normally completed reference positions. Across 80 pairs with at least 32 tokens per output, median decode was 42.80 tok/s on Q26 and 93.16 on the DeepSeek reference. Text, tokenizers, timing and interarrival differed. Q26 passed 10 of 12 strict tasks and matched 30 of 30 deterministic control outputs. One cold tool request needed 47.73 s before its first useful delta. SSE heartbeats do not satisfy an absolute 30 s content deadline.
+
+Q26 uses client decode time after the first useful delta. The bench enabled lab controls with three shared proposals by default and up to four for specific tests. The deployed service locks out lab overrides and caps shared proposals at three. Both used the same local MTP assets.
+
+## Historical measurements through P25
+
 All HTTP measurements used two GB10 GPUs and the separate local MTP draft pack. The public checkpoint alone has no published GPU baseline here. Prefill counts uncached input tokens per second of server prefill work. Aggregate HTTP rates count output tokens per second of client wall time. Decode-only rates exclude the first token and use server decode time.
 
 ## P25 7d · 20 December 2026

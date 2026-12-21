@@ -1,0 +1,14 @@
+NemoChonk Flash 422B on two DGX Sparks
+Copyright 2026 palmsnipe and contributors
+
+This recipe modifies Alexbob0's P24 and P25 TensorFold snapshots. The patches
+change CUDA projections and attention, native MTP verification and rollback,
+the scheduler, rank communication, network binding and memory accounting.
+See patches/ for the exact changes and attribution/ for the original notices. The upstream license and third-party notices are retained.
+
+memguard.sh comes unchanged from MiaAI-Lab's DeepSeek 1214 recipe at
+09668905279cff421df7af237873d482f3048444. The Dockerfile uses the same
+base image and Zig toolchain pin with a reduced installation. See
+attribution/Mia-NOTICE for the upstream notice.
+
+No weights, tokenizer, CUDA binaries or Docker images are included.

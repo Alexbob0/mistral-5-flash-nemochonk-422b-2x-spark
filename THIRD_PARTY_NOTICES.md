@@ -707,3 +707,13 @@ unchanged from [awlx/dsv41-single-spark, revision d7bbcc18](https://github.com/a
 The same directory's reuse and sampling probes informed the Flash tests.
 The upstream [NOTICE](p25/NOTICE) is preserved. Its Apache 2.0 license matches
 the repository [LICENSE](LICENSE).
+
+## Q26 four-slot source
+
+The P25 attributions above also apply to Q26. Q26 integrates parts of
+[palmsnipe's four-slot patch](https://github.com/palmsnipe/NemoChonk-Flash-422B-2x-DGX-Sparks/tree/f151fcb864051904be4e527da9cf012609299571)
+under [Apache-2.0](LICENSE). See the [original NOTICE](q26/NOTICE.palmsnipe)
+and the [TensorFold notice](q26/NOTICE). This snapshot adapts the CUDA,
+scheduler, MTP and rank coordination changes to the Q26 memory layout,
+scheduling and loopback HTTP service. It omits the upstream container and
+memory guard scripts. The P25 optional speed policy is unchanged.

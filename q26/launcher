@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+# Four interleaved slots on both ranks.
+for arg in "$@"; do
+  if [[ $arg == --no-mtp ]]; then
+    echo "Q26 needs a compatible MTP pack on both hosts. Set MTP_DIR in local.env or select P25." >&2
+    exit 2
+  fi
+done
+args=("$@")
+args[4]=4
+export TF_M5_INTERLEAVE=1
+export TF_M5_SHORTCUT_OVERLAP=3 TF_M5_MOE_MXFP8=1 TF_M5_WIDE_BF16=1 TF_M5_DSA_TC_FP8=1
+export TF_M5_B1_UNROT=2 TF_M5_B1_FUSED_ACT=1 TF_M5_B1_FUSED_AMAX=1 TF_M5_B1_AUTOTUNE=1
+export TF_M5_MQA_F16=1 TF_M5_GDP_FUSED=1 TF_M5_GDP_WY=1 TF_M5_AR_FP8=1
+export TF_M5_AR2_OVERLAP=0 TF_M5_STREAM_PRIO=1 TF_M5_PROFILE_PREFILL=0 TF_M5_VALIDATE_STARTUP=0
+export TF_M5_SPEED_POLICY=0 TF_M5_LAB="${Q26_BENCH_LAB:-0}" TF_M5_MOE_ORDERED_ALL=1 TF_M5_PREFILL_LATENCY=1
+export TF_M5_PREFILL_CHUNK=12256 TF_M5_PREFILL_SLICE_ACTIVE=2048 TF_M5_KV_SHARD=0 TF_M5_PREFILL_STAGE=0
+export TF_M5_SHARED_MTP_DEPTH=3 TF_M5_IDLE_CACHE=1 TF_M5_TAIL_GUARD=4 TF_M5_SSE_PING_SECONDS=15 TF_M5_MTP_CONF=0.36
+exec "$(dirname "$0")/mistral5-server-tp2.dual" "${args[@]}"

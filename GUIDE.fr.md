@@ -4,6 +4,12 @@
 
 [Installation](docs/INSTALL.md) · [Données de mesure](results/README.md) · [Étude de la wave 8](docs/WAVE8.md) · [English](README.md)
 
+## Q26 · quatre agents sur deux GB10
+
+**Quatre contextes indépendants de 262 144 tokens chacun.** Les quatre agents lisent la même archive avec des fins différentes en 11,65 s avec partage du préfixe, contre 42,43 s sans partage. Le même moteur Q26 a produit les quatre numéros attendus dans les deux cas. Un passage par réglage. Le module MTP externe est obligatoire pour Q26. P25 reste disponible pour les poids publics seuls.
+
+[Rapport complet](docs/Q26.fr.md) · [Télécharger le PDF](docs/Mistral-5-Flash-Q26.pdf) · [Sources Q26](q26/README.md) · [Mesures](results/q26/README.md)
+
 ## Du premier essai MXFP4 à P25
 
 Les premiers essais sur les deux GB10 combinaient **W1 en MXFP4 et W2 en EXL3 K3**. La première mesure de décodage en français atteint **25,99 tokens/s** avec NCCL et MTP fixe. Le premier préremplissage documenté à cette longueur atteint **486,5 tokens/s** sur 11 878 tokens avec P4. Les deux valeurs viennent de passages distincts.
@@ -20,7 +26,7 @@ Chaque bloc numéroté correspond à un protocole. Les réponses de 8 à 10 toke
 
 ![Débit en entrée de P4 MXFP4 à P25 et à la wave 8. Les astérisques indiquent les recherches échouées.](.github/history-prefill.fr.svg)
 
-## P25 7d · version actuelle
+## P25 7d · deux créneaux
 
 **Les débits mesurés incluent un module MTP local.** Le lancement public désactive MTP par défaut. Le débit GPU de cette configuration reste à mesurer.
 

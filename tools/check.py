@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def verify_docs():
     count = 0
     figures = set()
-    for folder in (".", "docs", "p25", "results", "results/history"):
+    for folder in (".", "docs", "p25", "results", "results/history", "results/q26", "q26"):
         for doc in (ROOT / folder).glob("*.md"):
             # Upstream license inventory also describes files outside this source snapshot.
             if doc.name == "THIRD_PARTY_NOTICES.md":
@@ -41,7 +41,7 @@ def main():
     if not __debug__:
         sys.exit("Run without -O so validation checks are enabled.")
     for script in ("tools/progress.py", "tools/replay.py", "p25/bench/replay.py",
-                   "tools/wave8.py", "tools/charts.py"):
+                   "tools/wave8.py", "tools/charts.py", "tools/q26.py"):
         subprocess.run([sys.executable, "-B", ROOT / script], cwd=ROOT, check=True)
     verify_docs()
 

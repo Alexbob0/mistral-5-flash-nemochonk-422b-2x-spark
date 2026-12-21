@@ -4,6 +4,16 @@
 
 [Overview](README.md) · [Per-request timings](results/prefill.csv) · [Decode runs](results/decode.csv) · [Recalculate the tables](tools/progress.py)
 
+## Q26 · 21 December 2026
+
+[Four-slot sources](q26/README.md) · [French report](docs/Q26.fr.md) · [Counters](results/q26/README.md)
+
+- Q1–Q5 correct FP8 scaling and reduction order, select four-slot changes from palmsnipe, revise cache eviction and schedule short prefill slices alongside active decoding.
+- Q6–Q11 save state near edited suffixes, batch verified copies and mixed-temperature proposals, and retain two inactive histories.
+- Q12–Q21 revise attention selection, EXL3 projections, draft vocabulary scoring and the converted weight cache. Q20 staging was used during experiments only.
+- Q22–Q26 share temporary workspace, verify supplied predictions, stabilize small decode projections and copy matching checkpoints across active slots. Q26 uses the Q21 CUDA module.
+- The four-slot profile requires compatible local MTP assets. The two-slot P25 release remains available unchanged.
+
 ## Wave 8 · 20 December 2026 · experiment only
 
 A compact MXFP8 cache for routed layers 12 and 16 reduced median time on a fixed 12,288-token block. The six-pair test yielded **+0.48%** throughput by median time and **−2.36%** by total time. The most likely token differed from P25 at 163 of 6,536 positions. The public engine stays on P25. [Timing chart and decision](docs/WAVE8.md) · [Data by rank](results/wave8/trials.csv)

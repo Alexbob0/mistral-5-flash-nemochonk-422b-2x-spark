@@ -23,3 +23,11 @@ The P25 snapshot modifies TensorFold CUDA kernels, TP communication,
 scheduling and API handling. It includes the unmodified speed-policy.zig
 from awlx/dsv41-single-spark, mistral-5-nano, under Apache-2.0.
 See p25/NOTICE and THIRD_PARTY_NOTICES.md for attribution.
+
+Mistral 5 Flash P25 Q26 four-slot engine
+Copyright 2026 Alexbob0 and contributors
+
+Modified TensorFold sources derived from P25 with selected four-slot work
+by palmsnipe and contributors. See q26/NOTICE and q26/NOTICE.palmsnipe.
+Q26 adds ordered expert reductions, checkpoint sharing, mixed-batch
+verification, revised CUDA kernels, memory reuse and streaming changes.
