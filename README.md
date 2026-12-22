@@ -2,6 +2,8 @@
 
 <p align="center"><b>Recipe v1.0</b> · Alexbob0 · TensorFold Q45 · <a href="GUIDE.fr.md">Français</a></p>
 
+**Experimental vision and parallel sessions** · Thanks to [@palmsnipe](https://github.com/palmsnipe) for the split Pixtral encoder, the sharded Q45 deployment, eight-stream MTP and the optimized sampler. See [integration notes and upstream patches](experiments/pixtral/README.md).
+
 ![French prose with one, two and four streams and cold prefill at three prompt lengths, from the first comparable runs to Q45](.github/recipe.svg)
 
 [Performance](#performance) · [Optimization history](#optimization-history) · [Quick start](#quick-start) · [Measurements](results/v1/README.md) · [PDF in French](docs/Recette-v1.0.pdf) · [Chart PNG](docs/recipe.png)

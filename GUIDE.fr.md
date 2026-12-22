@@ -2,6 +2,8 @@
 
 <p align="center"><b>Recette v1.0</b> · Alexbob0 · TensorFold Q45 · <a href="README.md">English</a></p>
 
+**Vision et sessions parallèles en expérimentation** · Merci à [@palmsnipe](https://github.com/palmsnipe) pour Pixtral réparti sur deux GPU, le déploiement Q45 à cache KV réparti, le MTP à huit flux et l’échantillonneur optimisé. Voir les [contributions et correctifs d’origine](experiments/pixtral/README.md).
+
 ![Débit en prose française à un, deux et quatre flux et préremplissage à froid sur trois longueurs, du premier relevé comparable à Q45](.github/recipe.fr.svg)
 
 [Performances](#performances) · [Optimisations](#optimisations) · [Démarrage](#démarrage) · [Mesures](results/v1/README.md) · [Recette PDF](docs/Recette-v1.0.pdf) · [Graphique PNG](docs/recipe.fr.png)
