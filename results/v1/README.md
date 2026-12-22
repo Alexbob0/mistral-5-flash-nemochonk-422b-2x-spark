@@ -1,6 +1,6 @@
 # Recipe v1.0 · Measurement notebook
 
-[English tables](../../README.md#performance) · [Tableaux français](../../GUIDE.fr.md#performances) · [Per-stream data](decode.csv) · [Context data](context.csv) · [Calculator](../../tools/recipe.py)
+[English tables](../../README-v1.0.md#performance) · [Tableaux français](../../GUIDE-v1.0.fr.md#performances) · [Per-stream data](decode.csv) · [Context data](context.csv) · [Calculator](../../tools/recipe.py)
 
 All v1.0 runs were collected on 21 December 2026 on two ASUS Ascent GX10 systems over RoCEv2. Both ranks used the [Q45 server and CUDA module](../q45/measured-sha256.json), the hybrid checkpoint and local MTP assets. The tests sent synthetic chat requests to the head over loopback. The server was already running. A cold prompt means zero cached input tokens.
 

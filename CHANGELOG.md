@@ -4,9 +4,18 @@
 
 [Overview](README.md) · [Per-request timings](results/prefill.csv) · [Decode runs](results/decode.csv) · [Recalculate the tables](tools/progress.py)
 
+## 1.1 · 22 December 2026
+
+[Setup](recipe/README.md) · [Raw measurements](results/v1.1/README.md) · [Français](GUIDE.fr.md)
+
+* Added split Pixtral inference and four independent 524,288-token sessions. Thanks to [@palmsnipe](https://github.com/palmsnipe) for the [original implementation and sharding work](experiments/pixtral/README.md).
+* Reuse visual projections across lossless re-encodings with identical normalized pixels. Added an eviction and concurrency test.
+* Added paired text snapshots, the optional file-edit example and offline checks of the exported measurements.
+* Recorded a 6.95% throughput gap at 256K between the private and endpoint runs on two matched prompts. The cause is unresolved.
+
 ## Recipe v1.0 · 21 December 2026
 
-The [v1.0 tables](README.md#performance) pair 28 archived Q5 streams with 84 greedy Q45 streams. The [new measurements](results/v1/README.md) also include 28 sampled streams, ten P4 replays and eight cold context lengths. The recipe release identifies the Q45 serving profile. No engine or weight changes accompany this release.
+The [v1.0 tables](README-v1.0.md#performance) pair 28 archived Q5 streams with 84 greedy Q45 streams. The [new measurements](results/v1/README.md) also include 28 sampled streams, ten P4 replays and eight cold context lengths. The recipe release identifies the Q45 serving profile. No engine or weight changes accompany this release.
 
 ## Q45 · 21 December 2026
 

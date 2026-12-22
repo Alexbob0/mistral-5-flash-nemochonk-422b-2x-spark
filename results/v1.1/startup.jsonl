@@ -1,0 +1,6 @@
+{"prompt":2048,"seed":7712048,"phase":"cold","cached":0,"first":1.2706511607393622,"out":2,"finish":"stop","sha256":"d90be157300112709769a0df5d1e69012536636080c9db720e8407708169dff6","ok":true}
+{"prompt":2048,"seed":7712048,"phase":"repeat","cached":2048,"first":0.004643943626433611,"out":2,"finish":"stop","sha256":"d90be157300112709769a0df5d1e69012536636080c9db720e8407708169dff6","ok":true}
+{"prompt":81920,"seed":7791920,"phase":"cold","cached":0,"first":34.86250088084489,"out":2,"finish":"stop","sha256":"32a24d49cb6c9cf6ae95c9cfbd4fd5164f9e9db68d2884e1af9110fe2348cb1d","ok":true}
+{"prompt":81920,"seed":7791920,"phase":"repeat","cached":81920,"first":0.008416080847382545,"out":2,"finish":"stop","sha256":"32a24d49cb6c9cf6ae95c9cfbd4fd5164f9e9db68d2884e1af9110fe2348cb1d","ok":true}
+{"prompt":131072,"seed":7841072,"phase":"cold","cached":0,"first":54.072102145757526,"out":2,"finish":"stop","sha256":"6f5c003ac410a2a394c1d619b85f08ee06502d83def9dd6c24fb97ab3fccbad0","ok":true}
+{"prompt":131072,"seed":7841072,"phase":"repeat","cached":131072,"first":0.012387290131300688,"out":2,"finish":"stop","sha256":"6f5c003ac410a2a394c1d619b85f08ee06502d83def9dd6c24fb97ab3fccbad0","ok":true}

@@ -1,0 +1,23 @@
+{"name":"blue","expected":"blue","answer":"Blue","ok":true,"ttft":0.40466,"prompt":89,"cached":0}
+{"name":"red","expected":"red","answer":"Red","ok":true,"ttft":0.38431,"prompt":89,"cached":0}
+{"name":"yellow","expected":"yellow","answer":"Yellow","ok":true,"ttft":0.38351,"prompt":89,"cached":0}
+{"name":"green","expected":"green","answer":"Green","ok":true,"ttft":0.37629,"prompt":89,"cached":0}
+{"name":"ocr","expected":"SPARK","answer":"SPARK","ok":true,"ttft":0.49164,"prompt":151,"cached":0}
+{"name":"ocr","expected":"73195","answer":"73195","ok":true,"ttft":0.46707,"prompt":151,"cached":0}
+{"name":"ocr","expected":"PALM","answer":"PALM","ok":true,"ttft":0.48333,"prompt":151,"cached":0}
+{"name":"ocr","expected":"CUBE","answer":"CUBE","ok":true,"ttft":0.46526,"prompt":151,"cached":0}
+{"name":"ocr","expected":"49206","answer":"49206","ok":true,"ttft":0.49707,"prompt":151,"cached":0}
+{"name":"ocr","expected":"Q45","answer":"Q45","ok":true,"ttft":0.47205,"prompt":151,"cached":0}
+{"name":"spatial","expected":"left","answer":"Left","ok":true,"ttft":0.47862,"prompt":154,"cached":0}
+{"name":"spatial","expected":"right","answer":"Right","ok":true,"ttft":0.46718,"prompt":154,"cached":0}
+{"name":"two images","expected":"blue","answer":"Blue","ok":true,"ttft":0.33133,"prompt":163,"cached":0}
+{"name":"two images","expected":"red","answer":"Red","ok":true,"ttft":0.31575,"prompt":163,"cached":0}
+{"name":"max size","expected":"purple","answer":"Purple","ok":true,"ttft":0.36412,"prompt":84,"cached":0}
+{"name":"panel OCR","expected":"PINE","answer":"PINE","ok":true,"ttft":1.56064,"prompt":1077,"cached":0}
+{"name":"panel button","expected":"blue","answer":"Blue","ok":true,"ttft":0.69902,"prompt":1076,"cached":0}
+{"name":"panel OCR","expected":"89123","answer":"89123","ok":true,"ttft":1.49581,"prompt":1077,"cached":0}
+{"name":"panel button","expected":"purple","answer":"Purple","ok":true,"ttft":0.68672,"prompt":1076,"cached":0}
+{"name":"panel OCR","expected":"CRANE","answer":"CRANE","ok":true,"ttft":1.49019,"prompt":1077,"cached":0}
+{"name":"panel button","expected":"orange","answer":"Orange","ok":true,"ttft":0.70118,"prompt":1076,"cached":0}
+{"name":"panel OCR","expected":"74289","answer":"74289","ok":true,"ttft":1.48098,"prompt":1077,"cached":0}
+{"name":"panel button","expected":"red","answer":"Red","ok":true,"ttft":0.7023,"prompt":1076,"cached":0}

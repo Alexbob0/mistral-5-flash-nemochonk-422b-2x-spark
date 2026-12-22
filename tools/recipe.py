@@ -201,7 +201,7 @@ def main():
     args = parser.parse_args()
     rates, ctx = matrix(), context()
     early = json.loads((ROOT / "results/history/early.json").read_text())
-    for fr, page, suffix in [(False, "README.md", ""), (True, "GUIDE.fr.md", ".fr")]:
+    for fr, page, suffix in [(False, "README-v1.0.md", ""), (True, "GUIDE-v1.0.fr.md", ".fr")]:
         doc = ROOT / page
         content = doc.read_text()
         for key, rows in tables(rates, ctx, early, fr):

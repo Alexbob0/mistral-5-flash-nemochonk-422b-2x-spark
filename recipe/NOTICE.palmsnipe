@@ -1,0 +1,25 @@
+NemoChonk Flash 422B on two DGX Sparks
+Copyright 2026 palmsnipe and contributors
+
+This recipe modifies Alexbob0's P25 TensorFold snapshot. The patches
+change CUDA projections and attention, native MTP verification and rollback,
+the scheduler, rank communication, network binding and memory accounting.
+See patches/ for the exact changes and attribution/ for the original notices. The upstream license and third-party notices are retained.
+
+memguard.sh comes unchanged from MiaAI-Lab's DeepSeek 1214 recipe at
+09668905279cff421df7af237873d482f3048444. The Dockerfile uses the same
+base image and Zig toolchain pin with a reduced installation. See
+attribution/Mia-NOTICE for the upstream notice.
+
+No weights, tokenizer, CUDA binaries or Docker images are included.
+
+The default sharded Q45 deployment builds Alexbob0's v1.0 TensorFold snapshot
+at 46f0bfc70d5faff733b2060b7492214d9a886881. Its launcher flags and memory
+planning follow the upstream Q45 scripts. The LAN patch adapts the binding
+logic from this project's P25 patch. See attribution/Q45-NOTICE and the
+source checkout for license and third-party attribution.
+
+The experimental eight-slot recipe patches Q45's Zig scheduler and engine.
+It builds two additional CUDA kernels from modified sampling routines in
+Alexbob0's pinned q45/src/kernels/cuda/mistral5_prefill.cuh. See
+q45/sampling.patch and q45/sampling-engine.patch for the modifications.

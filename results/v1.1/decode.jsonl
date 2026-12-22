@@ -1,0 +1,6 @@
+{"series":1,"task":"code","input_hash":"cd91766dae0e61c2","output_hash":"70f56b0a6368bcc6","prompt":52,"cached":52,"output":512,"finish":"length","first":0.00494,"wall":13.23962,"tok_s":38.61}
+{"series":1,"task":"prose","input_hash":"c6e8c5ed1f1da89f","output_hash":"9a24d143deab29de","prompt":69,"cached":69,"output":507,"finish":"stop","first":0.00435,"wall":11.67692,"tok_s":43.35}
+{"series":1,"task":"json","input_hash":"027346b403f4d8fb","output_hash":"5362f77cfb375943","prompt":57,"cached":57,"output":512,"finish":"length","first":0.00514,"wall":8.52211,"tok_s":60.0}
+{"series":2,"task":"code","input_hash":"cd91766dae0e61c2","output_hash":"70f56b0a6368bcc6","prompt":52,"cached":52,"output":512,"finish":"length","first":0.0041,"wall":11.68607,"tok_s":43.74}
+{"series":2,"task":"prose","input_hash":"c6e8c5ed1f1da89f","output_hash":"9a24d143deab29de","prompt":69,"cached":69,"output":507,"finish":"stop","first":0.00446,"wall":11.5705,"tok_s":43.75}
+{"series":2,"task":"json","input_hash":"027346b403f4d8fb","output_hash":"5362f77cfb375943","prompt":57,"cached":57,"output":512,"finish":"length","first":0.00432,"wall":8.51023,"tok_s":60.08}
